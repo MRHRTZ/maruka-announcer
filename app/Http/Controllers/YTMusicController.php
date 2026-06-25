@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\RecommendationService;
+use Illuminate\Http\Request;
+
+class YTMusicController extends Controller
+{
+    protected RecommendationService $recommendationService;
+
+    public function __construct(RecommendationService $recommendationService)
+    {
+        $this->recommendationService = $recommendationService;
+    }
+
+    /**
+     * Search songs.
+     */
+    public function search(Request $request)
+    {
+        $request->validate([
+            'query' => 'required|string|min:2',
+        ]);
+
+        $query = $request->query('query');
+        $songs = $this->recommendationService->searchSongs($query);
+
+        return response()->json($songs);
+    }
+
+    /**
+     * Get recommendations based on song.
+     */
+    public function recommendations(Request $request, string $ytmusicId)
+    {
+        $limit = $request->query('limit', 25);
+        $recs = $this->recommendationService->getRecommendations($ytmusicId, $limit);
+
+        return response()->json($recs);
+    }
+
+    /**
+     * Update song duration if not already set.
+     */
+    public function updateDuration(Request $request, string $ytmusicId)
+    {
+        $request->validate([
+            'duration' => 'required|integer|min:1',
+        ]);
+
+        $song = \App\Models\Song::where('ytmusic_id', $ytmusicId)->first();
+        if ($song && (!$song->duration || $song->duration === 0)) {
+            $song->update(['duration' => $request->input('duration')]);
+        }
+
+        return response()->json(['success' => true]);
+    }
+}

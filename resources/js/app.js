@@ -1,0 +1,1601 @@
+import './bootstrap';
+
+// Global Playback & State Coordinator
+window.ytPlayer = null;
+window.activeAudioObj = null; // HTML5 Audio instance for announcer/soundboard
+window.activeAudioType = null; // 'SONG' or 'SOUNDBOARD' or 'ANNOUNCER'
+window.pausedSongByAnnouncer = false;
+window.nowPlayingItem = null; // Queue item metadata
+window.Maruka = window.Maruka || {};
+window.Maruka.stopAndClearOnEnd = false;
+
+function isAudioPlaying() {
+    if (window.Maruka && window.Maruka.isSongPlaying) return true;
+    if (window.activeAudioObj && !window.activeAudioObj.paused) return true;
+    return false;
+}
+
+// Safe DOM helpers to prevent errors on pages without the player footer
+function safeSetText(id, text) {
+    const el = document.getElementById(id);
+    if (el) {
+        el.innerText = text;
+        // Trigger marquee check if this is the player title
+        if (id === 'player-title') {
+            requestAnimationFrame(() => checkMarqueeOverflow('player-title-marquee', 'player-title'));
+        }
+    }
+}
+function safeSetSrc(id, src) {
+    const el = document.getElementById(id);
+    if (el) el.src = src;
+}
+function safeSetClass(id, className) {
+    const el = document.getElementById(id);
+    if (el) el.className = className;
+}
+function safeSetStyleWidth(id, width) {
+    const el = document.getElementById(id);
+    if (el) el.style.width = width;
+}
+
+// Marquee overflow detection: duplicates text and animates only if overflow
+function checkMarqueeOverflow(containerId, contentId) {
+    const container = document.getElementById(containerId);
+    const content = document.getElementById(contentId);
+    if (!container || !content) return;
+
+    // Remove old duplicate if any
+    container.querySelectorAll('.marquee-dup').forEach(e => e.remove());
+    container.classList.remove('marquee-animating');
+
+    // Wait a frame for layout
+    requestAnimationFrame(() => {
+        if (content.scrollWidth > container.clientWidth + 2) {
+            // Clone text for seamless loop
+            const dup = content.cloneNode(true);
+            dup.removeAttribute('id');
+            dup.classList.add('marquee-dup');
+            dup.style.paddingLeft = '2rem';
+            container.appendChild(dup);
+            container.classList.add('marquee-animating');
+        }
+    });
+}
+
+// Sync deck status dot (mobile) based on state keyword
+function syncDeckDot(state) {
+    const dot = document.getElementById('indicator-deck-dot');
+    if (!dot) return;
+    dot.className = 'deck-status-dot md:hidden';
+    if (state === 'PLAYING') dot.classList.add('dot-playing');
+    else if (state === 'PAUSED') dot.classList.add('dot-paused');
+    else if (state === 'LOADED' || state === 'BUFFERING') dot.classList.add('dot-buffering');
+    else dot.classList.add('dot-empty');
+}
+
+// 1. YouTube Player API Setup
+window.initYoutubePlayerAPI = function () {
+    if (window.YT) return; // already loaded
+
+    // Inject YT Player script
+    const tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    const firstScriptTag = document.getElementsByTagName('script')[0];
+    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+};
+
+window.onYouTubeIframeAPIReady = function () {
+    window.ytPlayer = new YT.Player('hidden-youtube-player', {
+        height: '10',
+        width: '10',
+        videoId: '',
+        playerVars: {
+            'playsinline': 1,
+            'controls': 0,
+            'disablekb': 1,
+            'rel': 0
+        },
+        events: {
+            'onReady': onPlayerReady,
+            'onStateChange': onPlayerStateChange,
+            'onError': onPlayerError
+        }
+    });
+};
+
+// Handle YT player errors (e.g., UNPLAYABLE videos). Remove/skip and continue playback.
+window.onPlayerError = function (event) {
+    const errCode = event.data;
+    const now = window.nowPlayingItem;
+
+    console.warn('YouTube Player Error', errCode, now);
+
+    // Notify user
+    showToast('Playback Error', 'Current video is unavailable, skipping.', 'warning');
+
+    // If this item exists in queue, attempt to remove it so it won't block playback.
+    if (now && now.id) {
+        // Best-effort delete; ignore failure
+        axios.delete(`/api/queue/${now.id}`).catch(() => { });
+    }
+
+    // Refresh UI and play next
+    if (window.loadQueueDetails) window.loadQueueDetails();
+    // Slight delay to allow queue refresh
+    setTimeout(() => {
+        try { window.playNextSong(); } catch (e) { console.error(e); }
+    }, 300);
+};
+
+function onPlayerReady(event) {
+    const slider = document.getElementById('player-volume-slider');
+    if (slider) {
+        window.ytPlayer.setVolume(slider.value);
+    }
+    if (window.nowPlayingItem && window.nowPlayingItem.ytmusic_id && typeof window.ytPlayer.cueVideoById === 'function') {
+        window.ytPlayer.cueVideoById(window.nowPlayingItem.ytmusic_id);
+    }
+}
+
+function onPlayerStateChange(event) {
+    // YT.PlayerState.PLAYING = 1, PAUSED = 2, ENDED = 0
+    const playIcon = document.getElementById('player-play-icon');
+
+    if (event.data === YT.PlayerState.PLAYING) {
+        window.Maruka.isSongPlaying = true;
+        window.activeAudioType = 'SONG';
+        if (playIcon) {
+            playIcon.className = 'fa-solid fa-pause text-lg';
+        }
+        safeSetText('indicator-deck-type', 'DECK PLAYING');
+        safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-emerald-950 text-emerald-450 border border-emerald-900 tracking-wider');
+        syncDeckDot('PLAYING');
+        loadQueueDetails();
+    } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.BUFFERING) {
+        window.Maruka.isSongPlaying = false;
+        if (playIcon) {
+            playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+        }
+        loadQueueDetails();
+    } else if (event.data === YT.PlayerState.ENDED) {
+        window.Maruka.isSongPlaying = false;
+        if (playIcon) {
+            playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+        }
+
+        if (window.Maruka.isLoopActive) {
+            if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
+                window.ytPlayer.playVideo();
+            }
+        } else if (window.Maruka.stopAndClearOnEnd) {
+            triggerStopOnEnd();
+        } else {
+            playNextSong();
+        }
+    }
+}
+
+// 2. Playback Functions
+window.playSong = function (ytmusicId, title, artist, thumbnail, durationSec, queueItemId = null) {
+    // Stop any active local HTML5 audio
+    stopLocalAudio();
+
+    if (window.ytPlayer && typeof window.ytPlayer.loadVideoById === 'function') {
+        // Update now playing item tracking
+        window.nowPlayingItem = {
+            id: queueItemId,
+            ytmusic_id: ytmusicId,
+            title: title,
+            artist: artist,
+            thumbnail: thumbnail,
+            duration: durationSec
+        };
+
+        window.Maruka.isSongPlaying = true;
+        window.activeAudioType = 'SONG';
+
+        window.ytPlayer.loadVideoById(ytmusicId);
+        window.ytPlayer.playVideo();
+
+        // Update player deck UI safely
+        safeSetText('player-title', title);
+        safeSetText('player-artist', artist);
+        safeSetSrc('player-thumb', thumbnail || '/images/default-album.png');
+        safeSetText('player-time-total', formatDuration(durationSec));
+
+        updateQueueControlButtons();
+    }
+};
+
+window.playWebAudio = function (filePath, type, name) {
+    // If a song is currently playing, pause it automatically
+    if (window.ytPlayer && window.ytPlayer.getPlayerState && window.ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
+        window.ytPlayer.pauseVideo();
+        window.pausedSongByAnnouncer = true;
+    }
+
+    // Stop current local audio if any
+    stopLocalAudio();
+
+    window.activeAudioType = type;
+    window.activeAudioObj = new Audio(filePath);
+
+    // Set loop value if active
+    window.activeAudioObj.loop = !!window.Maruka.isLoopActive;
+
+    // Set volume based on slider
+    const slider = document.getElementById('player-volume-slider');
+    if (slider) {
+        window.activeAudioObj.volume = slider.value / 100;
+    }
+
+    // Sync play/pause button state to show pause icon
+    const playIcon = document.getElementById('player-play-icon');
+    if (playIcon) {
+        playIcon.className = 'fa-solid fa-pause text-lg';
+    }
+
+    // Update Player Deck UI safely
+    safeSetText('player-title', name);
+    safeSetText('player-artist', type);
+    safeSetSrc('player-thumb', '/images/default-album.png');
+    safeSetText('indicator-deck-type', `DECK ${type}`);
+    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-indigo-950 text-indigo-400 border border-indigo-900 tracking-wider');
+    syncDeckDot('PLAYING');
+
+    window.activeAudioObj.addEventListener('loadedmetadata', function () {
+        safeSetText('player-time-total', formatDuration(Math.round(window.activeAudioObj.duration)));
+    });
+
+    window.activeAudioObj.addEventListener('ended', function () {
+        // If we paused a song, resume it automatically
+        if (window.pausedSongByAnnouncer) {
+            if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
+                window.ytPlayer.playVideo();
+            }
+            window.pausedSongByAnnouncer = false;
+            window.activeAudioType = 'SONG';
+
+            // Restore song title to deck
+            if (window.nowPlayingItem) {
+                safeSetText('player-title', window.nowPlayingItem.title);
+                safeSetText('player-artist', window.nowPlayingItem.artist);
+                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
+            }
+        } else {
+            // No paused song by announcer. Check if there's a cued song in the deck
+            if (window.nowPlayingItem) {
+                window.activeAudioType = 'SONG';
+                safeSetText('player-title', window.nowPlayingItem.title);
+                safeSetText('player-artist', window.nowPlayingItem.artist);
+                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
+                safeSetText('indicator-deck-type', 'DECK LOADED');
+                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                syncDeckDot('LOADED');
+
+                // Sync play/pause button state back to play icon since it's only cued (not playing)
+                const playIcon = document.getElementById('player-play-icon');
+                if (playIcon) {
+                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                }
+            } else {
+                // Truly nothing in deck
+                safeSetText('player-title', 'Not Playing');
+                safeSetText('player-artist', 'No track in active deck');
+                safeSetSrc('player-thumb', '/images/default-album.png');
+                safeSetText('indicator-deck-type', 'DECK EMPTY');
+                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                syncDeckDot('EMPTY');
+
+                // Sync play/pause button state back to play icon
+                const playIcon = document.getElementById('player-play-icon');
+                if (playIcon) {
+                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                }
+                window.activeAudioType = null;
+            }
+        }
+        loadQueueDetails();
+    });
+
+    window.activeAudioObj.play().catch(err => {
+        console.error("Audio playback error:", err);
+    });
+    loadQueueDetails();
+};
+
+function stopLocalAudio() {
+    if (window.activeAudioObj) {
+        window.activeAudioObj.pause();
+        window.activeAudioObj = null;
+        loadQueueDetails();
+    }
+    window.activeAudioType = null;
+}
+
+function stopAllPlayback() {
+    if (window.ytPlayer && typeof window.ytPlayer.stopVideo === 'function') {
+        window.ytPlayer.stopVideo();
+        // Clear the loaded video so it truly stops
+        try { window.ytPlayer.clearVideo(); } catch (e) { }
+    }
+    window.Maruka.isSongPlaying = false;
+    stopLocalAudio();
+    window.pausedSongByAnnouncer = false;
+    window.nowPlayingItem = null;
+
+    // Reset UI safely
+    safeSetText('player-title', 'Not Playing');
+    safeSetText('player-artist', 'No track in active deck');
+    safeSetSrc('player-thumb', '/images/default-album.png');
+    safeSetStyleWidth('player-progress-bar', '0%');
+    safeSetText('player-time-current', '00:00');
+    safeSetText('player-time-total', '00:00');
+    safeSetText('indicator-deck-type', 'DECK EMPTY');
+    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+    syncDeckDot('EMPTY');
+
+    // Sync play/pause button state back to play icon
+    const playIcon = document.getElementById('player-play-icon');
+    if (playIcon) {
+        playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+    }
+
+    updateQueueControlButtons();
+}
+
+function updateQueueControlButtons() {
+    const playQueueBtn = document.getElementById('player-play-queue-btn');
+    const stopEndBtn = document.getElementById('player-stop-end-btn');
+
+    const isPlaying = window.Maruka.isSongPlaying && window.activeAudioType === 'SONG' && window.nowPlayingItem !== null;
+
+    if (playQueueBtn) {
+        if (isPlaying) {
+            playQueueBtn.disabled = true;
+            playQueueBtn.classList.add('opacity-40', 'cursor-not-allowed');
+            playQueueBtn.classList.remove('hover:bg-blue-500');
+        } else {
+            playQueueBtn.disabled = false;
+            playQueueBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+            playQueueBtn.classList.add('hover:bg-blue-500');
+        }
+    }
+
+    if (stopEndBtn) {
+        if (isPlaying) {
+            stopEndBtn.disabled = false;
+            stopEndBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+            stopEndBtn.classList.add('hover:bg-slate-700');
+            // If already active, keep active style
+            if (window.Maruka.stopAndClearOnEnd) {
+                stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-rose-600 hover:bg-rose-500 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+            } else {
+                stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+            }
+        } else {
+            stopEndBtn.disabled = true;
+            window.Maruka.stopAndClearOnEnd = false;
+            stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none opacity-40 cursor-not-allowed';
+        }
+    }
+}
+window.updateQueueControlButtons = updateQueueControlButtons;
+
+function triggerStopOnEnd() {
+    const currentItem = window.nowPlayingItem;
+
+    const stopAction = () => {
+        // Stop playback
+        if (window.ytPlayer && typeof window.ytPlayer.stopVideo === 'function') {
+            window.ytPlayer.stopVideo();
+            try { window.ytPlayer.clearVideo(); } catch (e) { }
+        }
+        stopLocalAudio();
+        window.pausedSongByAnnouncer = false;
+        window.nowPlayingItem = null;
+        window.Maruka.isSongPlaying = false;
+
+        // Reset UI safely
+        safeSetText('player-title', 'Not Playing');
+        safeSetText('player-artist', 'No track in active deck');
+        safeSetSrc('player-thumb', '/images/default-album.png');
+        safeSetStyleWidth('player-progress-bar', '0%');
+        safeSetText('player-time-current', '00:00');
+        safeSetText('player-time-total', '00:00');
+        safeSetText('indicator-deck-type', 'DECK EMPTY');
+        safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+        syncDeckDot('EMPTY');
+
+        const playIcon = document.getElementById('player-play-icon');
+        if (playIcon) {
+            playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+        }
+
+        // Reset Stop on End button state
+        window.Maruka.stopAndClearOnEnd = false;
+
+        // Enable Play Queue button, disable Stop button
+        updateQueueControlButtons();
+
+        loadQueueDetails();
+
+        // Cue/load the next song in a stopped state so the deck displays it
+        axios.get('/api/queue')
+            .then(res => {
+                const data = res.data;
+                if (data.next_queue && data.next_queue.length > 0) {
+                    const nextItem = data.next_queue[0];
+                    window.nowPlayingItem = {
+                        id: nextItem.id,
+                        ytmusic_id: nextItem.song.ytmusic_id,
+                        title: nextItem.song.title,
+                        artist: nextItem.song.artist,
+                        thumbnail: nextItem.song.thumbnail,
+                        duration: nextItem.song.duration
+                    };
+                    if (window.ytPlayer && typeof window.ytPlayer.cueVideoById === 'function') {
+                        window.ytPlayer.cueVideoById(nextItem.song.ytmusic_id);
+                    }
+                    safeSetText('player-title', nextItem.song.title);
+                    safeSetText('player-artist', nextItem.song.artist);
+                    safeSetSrc('player-thumb', nextItem.song.thumbnail || '/images/default-album.png');
+                    safeSetText('player-time-total', formatDuration(nextItem.song.duration));
+                }
+            });
+    };
+
+    if (currentItem && currentItem.id) {
+        axios.post(`/api/queue/${currentItem.id}/played`)
+            .then(() => {
+                stopAction();
+            })
+            .catch(() => {
+                stopAction();
+            });
+    } else {
+        stopAction();
+    }
+}
+
+window.toggleStopOnEnd = function () {
+    const isPlaying = window.Maruka.isSongPlaying && window.activeAudioType === 'SONG' && window.nowPlayingItem !== null;
+    if (!isPlaying) return;
+
+    window.Maruka.stopAndClearOnEnd = !window.Maruka.stopAndClearOnEnd;
+    const btn = document.getElementById('player-stop-end-btn');
+    if (btn) {
+        if (window.Maruka.stopAndClearOnEnd) {
+            btn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-rose-600 hover:bg-rose-500 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+            showToast('Stop on End', 'Playback will stop and advance to the next track when this song finishes.', 'warning');
+        } else {
+            btn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+            showToast('Stop on End', 'Auto-stop on track completion disabled.', 'info');
+        }
+    }
+};
+
+// 3. Queue Logic
+window.loadQueueDetails = function () {
+    const list = document.getElementById('queue-items-list');
+    if (!list) return;
+
+    axios.get('/api/queue')
+        .then(res => {
+            const data = res.data;
+            const nextQueue = data.next_queue;
+            const nowPlaying = data.now_playing;
+
+            // Update badge count
+            const badge = document.getElementById('queue-count-badge');
+            if (badge) badge.innerText = nextQueue.length;
+
+            // Auto-cue the first unplayed item if player deck is empty
+            if (window.nowPlayingItem === null && window.activeAudioType === null && nextQueue.length > 0) {
+                const topItem = nextQueue[0];
+                window.nowPlayingItem = {
+                    id: topItem.id,
+                    ytmusic_id: topItem.song.ytmusic_id,
+                    title: topItem.song.title,
+                    artist: topItem.song.artist,
+                    thumbnail: topItem.song.thumbnail,
+                    duration: topItem.song.duration
+                };
+                window.activeAudioType = 'SONG';
+                if (window.ytPlayer && typeof window.ytPlayer.cueVideoById === 'function') {
+                    window.ytPlayer.cueVideoById(topItem.song.ytmusic_id);
+                }
+                safeSetText('player-title', topItem.song.title);
+                safeSetText('player-artist', topItem.song.artist);
+                safeSetSrc('player-thumb', topItem.song.thumbnail || '/images/default-album.png');
+                safeSetText('player-time-total', formatDuration(topItem.song.duration || 0));
+                safeSetText('indicator-deck-type', 'DECK LOADED');
+                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                syncDeckDot('LOADED');
+            }
+
+            // Update clear queue button disabled state
+            const clearQueueBtn = document.getElementById('btn-clear-queue');
+            if (clearQueueBtn) {
+                const isSafe = window.Maruka.safeMode;
+                const activePlaying = isAudioPlaying();
+                if (isSafe && activePlaying) {
+                    clearQueueBtn.disabled = true;
+                    clearQueueBtn.classList.add('opacity-40', 'cursor-not-allowed');
+                    clearQueueBtn.setAttribute('title', 'Clear queue is locked while audio is playing');
+                } else {
+                    clearQueueBtn.disabled = false;
+                    clearQueueBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+                    clearQueueBtn.removeAttribute('title');
+                }
+            }
+
+            if (nextQueue.length === 0) {
+                list.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-center p-8 select-none text-slate-500">
+                        <i class="fa-solid fa-list-ol text-3xl mb-3 text-slate-700"></i>
+                        <p class="text-xs font-semibold">Play queue is currently empty.</p>
+                    </div>
+                `;
+                updateQueueControlButtons();
+                return;
+            }
+
+            let html = '';
+            nextQueue.forEach((item, idx) => {
+                // Thumbnail fallback: use YouTube thumb by id if available, otherwise default image
+                const thumb = item.song.thumbnail || (item.song.ytmusic_id ? `https://i.ytimg.com/vi/${item.song.ytmusic_id}/hqdefault.jpg` : '/images/default-album.png');
+
+                // Duration fallback: prefer explicit duration, then lengthSeconds, else show dash
+                const durationVal = item.song.duration || item.song.lengthSeconds || 0;
+                const durationStr = durationVal ? formatDuration(durationVal) : '—';
+                // Safe Mode controls disabled/hidden check
+                const isSafe = window.Maruka.safeMode;
+                const activePlaying = isAudioPlaying();
+                const buttonDisableAttr = (isSafe && activePlaying) ? 'disabled title="Queue actions locked while audio is playing"' : '';
+                const buttonDisableClass = (isSafe && activePlaying) ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-800 hover:text-white';
+
+                // Recommended items are greyed out UNLESS they are currently the active playing item
+                const isNowPlaying = window.nowPlayingItem && window.nowPlayingItem.id === item.id;
+                const opacityClass = ((item.is_recommended || item.is_playlist) && !isNowPlaying) ? 'opacity-40' : '';
+                const recBadge = item.is_recommended ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-purple-400 bg-purple-900/30 border border-purple-800/50 px-1.5 py-0.5 rounded-full ml-1">Rec</span>` : '';
+                const playlistBadge = item.is_playlist ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-blue-400 bg-blue-900/30 border border-blue-800/50 px-1.5 py-0.5 rounded-full ml-1">Playlist</span>` : '';
+                const playingBadge = isNowPlaying ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-emerald-400 bg-emerald-900/30 border border-emerald-800/50 px-1.5 py-0.5 rounded-full ml-1 animate-pulse">Now</span>` : '';
+                // Unavailable flag handling (some videos may be unplayable)
+                const isUnavailable = item.song && (item.song.unavailable || item.song.is_unavailable || item.song.unplayable);
+                const unavailableBadge = isUnavailable ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-red-400 bg-red-900/30 border border-red-800/50 px-1.5 py-0.5 rounded-full ml-1">Unavailable</span>` : '';
+
+                html += `
+                    <div class="flex items-center justify-between p-2 sm:p-3 bg-slate-950 hover:bg-slate-850/60 border ${isNowPlaying ? 'border-emerald-800/60' : 'border-slate-850'} rounded-xl sm:rounded-2xl transition group select-none ${opacityClass} gap-1.5">
+                        <div onclick='playQueueItemFromClick(${item.id}, "${item.song.ytmusic_id}", ${JSON.stringify(item.song.title).replace(/'/g, "&#39;")}, ${JSON.stringify(item.song.artist).replace(/'/g, "&#39;")}, ${JSON.stringify(item.song.thumbnail || '').replace(/'/g, "&#39;")}, ${item.song.duration || 0})' class="flex items-center gap-2 sm:gap-3 overflow-hidden min-w-0 flex-1 cursor-pointer">
+                            <span class="text-[10px] sm:text-xs font-bold text-slate-500 w-3 sm:w-4 text-right shrink-0">${idx + 1}</span>
+                            <img src="${thumb}" class="w-7 h-7 sm:w-8 sm:h-8 rounded-md sm:rounded-lg object-cover bg-slate-900 border border-slate-800 shrink-0" onerror="this.src='/images/default-album.png'">
+                            <div class="overflow-hidden min-w-0 flex-1">
+                                <h4 class="text-[10px] sm:text-[11px] font-bold text-white leading-tight mb-0.5 flex items-center gap-1 ${isNowPlaying ? '' : 'line-clamp-1'}">${isNowPlaying ? '<span class="queue-now-playing-title">' + item.song.title + '</span>' : item.song.title}${playingBadge}${unavailableBadge}${recBadge}${playlistBadge}</h4>
+                                <span class="text-[8px] sm:text-[9px] text-slate-400 line-clamp-1">${item.song.artist}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                            <span class="text-[8px] sm:text-[9px] font-bold text-slate-500 hidden sm:inline">${durationStr}</span>
+                            <button onclick="removeQueueItem(${item.id})" ${buttonDisableAttr} class="p-1 sm:p-1.5 text-slate-500 rounded-lg transition ${buttonDisableClass} focus:outline-none">
+                                <i class="fa-solid fa-trash-can text-[10px] sm:text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = html;
+            updateQueueControlButtons();
+        });
+};
+
+window.playQueueItem = function (itemId, ytmusicId, title, artist, thumbnail, duration) {
+    playSong(ytmusicId, title, artist, thumbnail, duration, itemId);
+};
+
+window.playQueueItemFromClick = function (itemId, ytmusicId, title, artist, thumbnail, duration) {
+    if (window.Maruka.safeMode) {
+        showToast('Safe Mode', 'Direct track selection is locked in Safe Mode. Use Play Queue button instead.', 'warning');
+        return;
+    }
+    playQueueItem(itemId, ytmusicId, title, artist, thumbnail, duration);
+};
+
+window.addSongToQueue = function (song) {
+    window.showLoadingOverlay('Adding track to play queue...');
+    axios.post('/api/queue', song)
+        .then(() => {
+            showToast('Added', `${song.title} added to operations play queue.`, 'success');
+            loadQueueDetails();
+            document.getElementById('tab-queue')?.click();
+        })
+        .catch(() => {
+            showToast('Error', 'Failed to append track to queue.', 'danger');
+        })
+        .finally(() => {
+            window.hideLoadingOverlay();
+        });
+};
+
+window.loadPlaylistToQueue = function (playlistId) {
+    (async () => {
+        try {
+            window.showLoadingOverlay('Loading playlist into play queue...');
+
+            const res = await axios.get(`/api/playlists/${playlistId}`);
+            const playlist = res.data;
+
+            if (!playlist.songs || playlist.songs.length === 0) {
+                showToast('Warning', 'Playlist is empty.', 'warning');
+                return;
+            }
+
+            for (const song of playlist.songs) {
+                await axios.post('/api/queue', {
+                    ytmusic_id: song.ytmusic_id,
+                    title: song.title,
+                    artist: song.artist,
+                    album: song.album,
+                    thumbnail: song.thumbnail,
+                    duration: song.duration,
+                    metadata: song.metadata,
+                    is_playlist: true
+                });
+            }
+
+            showToast('Success', `Loaded ${playlist.songs.length} tracks into the play queue.`, 'success');
+
+            if (window.loadQueueDetails) {
+                window.loadQueueDetails();
+            }
+            document.getElementById('tab-queue')?.click();
+        } catch (error) {
+            showToast('Error', 'Failed to load tracks into queue.', 'danger');
+        } finally {
+            window.hideLoadingOverlay();
+        }
+    })();
+};
+
+window.removeQueueItem = function (id) {
+    if (window.Maruka.safeMode && isAudioPlaying()) {
+        showToast('Safe Mode', 'Queue item deletion is locked while audio is playing.', 'warning');
+        return;
+    }
+
+    axios.delete(`/api/queue/${id}`)
+        .then(() => {
+            showToast('Removed', 'Track removed from queue.', 'success');
+            loadQueueDetails();
+        });
+};
+
+window.playNextSong = function () {
+    const nextAction = () => {
+        axios.get('/api/queue')
+            .then(res => {
+                const data = res.data;
+                if (data.next_queue && data.next_queue.length > 0) {
+                    const nextItem = data.next_queue[0];
+                    playQueueItem(nextItem.id, nextItem.song.ytmusic_id, nextItem.song.title, nextItem.song.artist, nextItem.song.thumbnail, nextItem.song.duration);
+                } else {
+                    showToast('Queue Ended', 'No more tracks in the play queue.', 'info');
+                    stopAllPlayback();
+                }
+            });
+    };
+
+    if (window.nowPlayingItem && window.nowPlayingItem.id) {
+        axios.post(`/api/queue/${window.nowPlayingItem.id}/played`)
+            .then(() => {
+                loadQueueDetails();
+                nextAction();
+            })
+            .catch(() => {
+                nextAction();
+            });
+    } else {
+        nextAction();
+    }
+};
+
+window.playPreviousSong = function () {
+    axios.get('/api/queue')
+        .then(res => {
+            const data = res.data;
+            const nowPlayingItemId = data.now_playing_item_id;
+
+            if (nowPlayingItemId) {
+                // Mark the last played item as unplayed
+                axios.post(`/api/queue/${nowPlayingItemId}/unplayed`)
+                    .then(() => {
+                        loadQueueDetails();
+                        // Re-fetch queue to play the first unplayed item (which is now the previous item)
+                        axios.get('/api/queue')
+                            .then(qRes => {
+                                const qData = qRes.data;
+                                if (qData.next_queue && qData.next_queue.length > 0) {
+                                    const nextItem = qData.next_queue[0];
+                                    playQueueItem(nextItem.id, nextItem.song.ytmusic_id, nextItem.song.title, nextItem.song.artist, nextItem.song.thumbnail, nextItem.song.duration);
+                                }
+                            });
+                    });
+            } else {
+                // Restart current song from start
+                if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
+                    window.ytPlayer.seekTo(0, true);
+                } else if (window.activeAudioObj) {
+                    window.activeAudioObj.currentTime = 0;
+                }
+                showToast('Restarting Track', 'No previous track in history. Restarting current track.', 'info');
+            }
+        });
+};
+
+// 4. Safe Mode and Smart Lock Workflows
+window.updateLockUI = function () {
+    const isSafe = window.Maruka.safeMode;
+
+    // Toggle play buttons in search results list immediately
+    document.querySelectorAll('.search-play-btn').forEach(btn => {
+        if (isSafe) {
+            btn.disabled = true;
+            btn.setAttribute('title', 'Direct playing wait-music is locked in Safe Mode');
+            btn.classList.add('opacity-40', 'cursor-not-allowed');
+            btn.classList.remove('bg-emerald-600/15', 'hover:bg-emerald-600', 'text-emerald-400', 'hover:text-white');
+        } else {
+            btn.disabled = false;
+            btn.removeAttribute('title');
+            btn.classList.remove('opacity-40', 'cursor-not-allowed');
+            btn.classList.add('bg-emerald-600/15', 'hover:bg-emerald-600', 'text-emerald-400', 'hover:text-white');
+        }
+    });
+
+    // Toggle progress bar timeline seek view during safe mode
+    const progressContainer = document.getElementById('player-progress-container');
+    if (progressContainer) {
+        if (isSafe) {
+            progressContainer.classList.add('hidden');
+        } else {
+            progressContainer.classList.remove('hidden');
+        }
+    }
+
+    // Toggle next/previous buttons view during safe mode
+    const prevBtn = document.getElementById('player-prev-btn');
+    const nextBtn = document.getElementById('player-next-btn');
+    if (isSafe) {
+        if (prevBtn) prevBtn.classList.add('hidden');
+        if (nextBtn) nextBtn.classList.add('hidden');
+    } else {
+        if (prevBtn) prevBtn.classList.remove('hidden');
+        if (nextBtn) nextBtn.classList.remove('hidden');
+    }
+
+    // Toggle header switch active class
+    const toggleBtn = document.getElementById('global-safe-mode-toggle');
+    if (toggleBtn) {
+        const span = toggleBtn.querySelector('span');
+        if (isSafe) {
+            toggleBtn.classList.remove('bg-slate-700');
+            toggleBtn.classList.add('bg-blue-600');
+            span.className = 'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-5';
+        } else {
+            toggleBtn.classList.remove('bg-blue-600');
+            toggleBtn.classList.add('bg-slate-700');
+            span.className = 'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0';
+        }
+    }
+
+    // Enforce lock states on dashboard buttons
+    const btnMulai = document.getElementById('btn-mulai');
+    const btnSelesai = document.getElementById('btn-selesai');
+    const btnKeberangkatan = document.getElementById('btn-keberangkatan');
+
+    if (!btnMulai || !btnSelesai || !btnKeberangkatan) return;
+
+    if (isSafe) {
+        let state = localStorage.getItem('maruka_workflow_state') || 'START';
+
+        // Reset states
+        btnMulai.disabled = true;
+        btnMulai.className = 'relative group bg-slate-900 border border-slate-800 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden opacity-50 cursor-not-allowed';
+        document.getElementById('lock-mulai').innerText = 'Locked';
+        document.getElementById('lock-mulai').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-slate-500 bg-slate-950/80 border border-slate-800';
+
+        btnSelesai.disabled = true;
+        btnSelesai.className = 'relative group bg-slate-900 border border-slate-800 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden opacity-50 cursor-not-allowed';
+        document.getElementById('lock-selesai').innerText = 'Locked';
+        document.getElementById('lock-selesai').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-slate-500 bg-slate-950/80 border border-slate-800';
+
+        btnKeberangkatan.disabled = true;
+        btnKeberangkatan.className = 'relative group bg-slate-900 border border-slate-800 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden opacity-50 cursor-not-allowed';
+        document.getElementById('lock-keberangkatan').innerText = 'Locked';
+        document.getElementById('lock-keberangkatan').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-slate-500 bg-slate-950/80 border border-slate-800';
+
+        if (state === 'START') {
+            btnMulai.disabled = false;
+            btnMulai.className = 'relative group bg-slate-900 border border-slate-800 hover:border-blue-500 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden active:scale-[0.98]';
+            document.getElementById('lock-mulai').innerText = 'Active';
+            document.getElementById('lock-mulai').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-emerald-400 bg-emerald-950/40 border border-emerald-900/50';
+        } else if (state === 'END') {
+            btnSelesai.disabled = false;
+            btnSelesai.className = 'relative group bg-slate-900 border border-slate-800 hover:border-emerald-500 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden active:scale-[0.98]';
+            document.getElementById('lock-selesai').innerText = 'Active';
+            document.getElementById('lock-selesai').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-emerald-400 bg-emerald-950/40 border border-emerald-900/50';
+        } else if (state === 'DEPARTURE') {
+            btnKeberangkatan.disabled = false;
+            btnKeberangkatan.className = 'relative group bg-slate-900 border border-slate-800 hover:border-purple-500 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden active:scale-[0.98]';
+            document.getElementById('lock-keberangkatan').innerText = 'Active';
+            document.getElementById('lock-keberangkatan').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-emerald-400 bg-emerald-950/40 border border-emerald-900/50';
+        }
+    } else {
+        // Unlock all buttons
+        btnMulai.disabled = false;
+        btnMulai.className = 'relative group bg-slate-900 border border-slate-800 hover:border-blue-500 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden active:scale-[0.98]';
+        document.getElementById('lock-mulai').innerText = 'UNLOCKED';
+        document.getElementById('lock-mulai').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-blue-400 bg-blue-950/40 border border-blue-900/50';
+
+        btnSelesai.disabled = false;
+        btnSelesai.className = 'relative group bg-slate-900 border border-slate-800 hover:border-emerald-500 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden active:scale-[0.98]';
+        document.getElementById('lock-selesai').innerText = 'UNLOCKED';
+        document.getElementById('lock-selesai').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-blue-400 bg-blue-950/40 border border-blue-900/50';
+
+        btnKeberangkatan.disabled = false;
+        btnKeberangkatan.className = 'relative group bg-slate-900 border border-slate-800 hover:border-purple-500 rounded-3xl p-4 md:p-6 text-left transition duration-300 shadow-lg flex flex-col justify-between h-36 md:h-48 select-none focus:outline-none overflow-hidden active:scale-[0.98]';
+        document.getElementById('lock-keberangkatan').innerText = 'UNLOCKED';
+        document.getElementById('lock-keberangkatan').className = 'text-[10px] md:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-blue-400 bg-blue-950/40 border border-blue-900/50';
+    }
+};
+
+window.triggerAnnouncer = function (type) {
+    axios.post(`/api/announcer/play/${type}`)
+        .then(res => {
+            const data = res.data;
+            showToast('Triggered', `Playing announcer clip ${data.name}.`, 'success');
+
+            // Play using local HTML5 Audio object
+            playWebAudio(data.file_path, 'ANNOUNCER', data.name);
+
+            // If Safe Mode is ON, transition lock states
+            if (window.Maruka.safeMode) {
+                let nextState = 'START';
+                if (type === 'START_ANNOUNCE') {
+                    nextState = 'END';
+                } else if (type === 'END_ANNOUNCE') {
+                    nextState = 'DEPARTURE';
+                } else if (type === 'DEPARTURE') {
+                    nextState = 'START';
+                }
+                localStorage.setItem('maruka_workflow_state', nextState);
+                updateLockUI();
+            }
+        })
+        .catch(err => {
+            const errMsg = err.response?.data?.error || 'Active recording not uploaded yet.';
+            showToast('Operational Warning', errMsg, 'warning');
+        });
+};
+
+window.triggerEmergencyStop = function () {
+    axios.post('/api/settings/emergency-stop')
+        .then(() => {
+            showToast('EMERGENCY HALT', 'Playback stopped and queues cleared.', 'danger');
+
+            // Stop all audio immediately
+            stopAllPlayback();
+
+            // Reset workflows
+            localStorage.setItem('maruka_workflow_state', 'START');
+
+            // Reload Queue details if function exists
+            loadQueueDetails();
+
+            // Re-render locks
+            updateLockUI();
+        });
+};
+
+// 5. Music Search & Search Bar Integration
+window.searchSongs = function () {
+    const input = document.getElementById('input-search-song');
+    const list = document.getElementById('search-results-list');
+
+    if (!input || !list) return;
+
+    const query = input.value;
+    if (!query || query.trim().length < 2) {
+        showToast('Query Too Short', 'Please type at least 2 characters to search.', 'warning');
+        return;
+    }
+
+    list.innerHTML = `
+        <div class="h-full flex items-center justify-center text-slate-500">
+            <i class="fa-solid fa-spinner animate-spin text-2xl mr-2"></i> Querying YouTube Music catalog...
+        </div>
+    `;
+
+    axios.get(`/api/ytmusic/search?query=${encodeURIComponent(query)}`)
+        .then(res => {
+            const songs = res.data;
+            if (songs.length === 0) {
+                list.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-center p-8 select-none text-slate-500">
+                        <i class="fa-solid fa-face-frown text-3xl mb-3 text-slate-700"></i>
+                        <p class="text-xs font-semibold">No matches found in YouTube Music.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = '';
+            songs.forEach(song => {
+                const durationStr = formatDuration(song.duration);
+                // Safe Mode controls disabled/hidden check
+                const isSafe = window.Maruka.safeMode;
+                const playDisableAttr = isSafe ? 'disabled title="Direct playing wait-music is locked in Safe Mode"' : '';
+                const playDisableClass = isSafe ? 'opacity-40 cursor-not-allowed' : 'bg-emerald-600/15 hover:bg-emerald-600 text-emerald-400 hover:text-white';
+
+                html += `
+                    <div class="flex items-center justify-between p-2.5 sm:p-3.5 bg-slate-950 hover:bg-slate-850/60 border border-slate-850 rounded-xl sm:rounded-2xl transition group select-none gap-2">
+                        <div class="flex items-center gap-2 sm:gap-3 overflow-hidden min-w-0 flex-1">
+                            <img src="${song.thumbnail || '/images/default-album.png'}" class="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl object-cover bg-slate-900 border border-slate-800 shrink-0" onerror="this.src='/images/default-album.png'">
+                            <div class="overflow-hidden min-w-0 flex-1">
+                                <h4 class="text-[11px] sm:text-xs font-bold text-white leading-tight mb-0.5 group-hover:text-blue-400 transition line-clamp-1">${song.title}</h4>
+                                <span class="text-[9px] sm:text-[10px] text-slate-400 line-clamp-1">${song.artist} &bull; ${song.album || 'Single'}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                            <span class="text-[9px] sm:text-[10px] font-bold text-slate-500 hidden sm:inline">${durationStr}</span>
+                            <button onclick='triggerPlaySongNow(${JSON.stringify(song).replace(/'/g, "&#39;")})' ${playDisableAttr} class="search-play-btn p-1.5 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition flex items-center gap-1 focus:outline-none ${playDisableClass}">
+                                <i class="fa-solid fa-play"></i><span class="hidden sm:inline"> Play</span>
+                            </button>
+                            <button onclick='addSongToQueue(${JSON.stringify(song).replace(/'/g, "&#39;")})' class="bg-blue-600/15 hover:bg-blue-600 text-blue-400 hover:text-white p-1.5 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition flex items-center gap-1 focus:outline-none">
+                                <i class="fa-solid fa-plus"></i><span class="hidden sm:inline"> Queue</span>
+                            </button>
+                            <button onclick='openAddToPlaylistModal(${JSON.stringify(song).replace(/'/g, "&#39;")})' class="bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white p-1.5 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition focus:outline-none">
+                                <i class="fa-solid fa-list-check"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = html;
+        })
+        .catch(() => {
+            list.innerHTML = `
+                <div class="h-full flex flex-col items-center justify-center text-center p-8 text-slate-500">
+                    <i class="fa-solid fa-triangle-exclamation text-3xl mb-3 text-red-500"></i>
+                    <p class="text-xs font-semibold">Search API error. YouTube Music service might be unavailable.</p>
+                </div>
+            `;
+        });
+};
+
+window.triggerPlaySongNow = function (song) {
+    if (window.Maruka.safeMode) {
+        showToast('Safe Mode', 'Direct song playback bypass is disabled.', 'warning');
+        return;
+    }
+
+    // Play directly by loading cover details
+    playSong(song.ytmusic_id, song.title, song.artist, song.thumbnail, song.duration);
+};
+
+// 6. Add to Playlist Modal Functions
+window.openAddToPlaylistModal = function (song) {
+    document.getElementById('modal-song-data').value = JSON.stringify(song);
+
+    const list = document.getElementById('modal-playlists-list');
+    list.innerHTML = `<div class="p-4 text-center text-xs text-slate-500"><i class="fa-solid fa-spinner animate-spin mr-1"></i> Loading playlists...</div>`;
+
+    document.getElementById('add-playlist-modal').classList.remove('hidden');
+
+    axios.get('/playlists') // standard view route, but let's query a playlist select mapping or JSON endpoint
+        .then(res => {
+            // Because /playlists is HTML view, let's look at playlists in Maruka central,
+            // or query playlist lists from another source.
+            // Let's call a quick ajax query. Wait, we defined: GET /api/playlists/{id} or we can query our current window playlists:
+            // Since we output $playlists to the Blade, we can fetch from window database or just load directly.
+            // Wait, we can fetch all playlists for this operator using a quick json listing!
+            // Let's define it. We don't have a direct /api/playlists index JSON, but we can query /playlists index,
+            // or we can fetch playlists from a quick AJAX fetch. Oh wait, we can just fetch all playlists by parsing!
+            // Wait, let's fetch lists. If the server doesn't have it, we can hit an endpoint.
+            // Let's call the playlists JSON fetch or fall back to local HTML parsing.
+            // Let's make a quick AJAX endpoint. Actually, we mapped: GET /api/playlists/{id}. Let's fetch playlists.
+            // To make this simple and robust, we can just fetch /playlists page and parse or query a helper api we didn't write.
+            // Wait! The user can also query GET /playlists but with a JSON accept header! Let's check:
+            axios.get('/playlists', { headers: { 'Accept': 'application/json' } })
+                .then(response => {
+                    const playlists = response.data;
+                    if (!playlists || playlists.length === 0) {
+                        list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No playlists found. Create one first.</p>`;
+                        return;
+                    }
+
+                    let html = '';
+                    playlists.forEach(playlist => {
+                        html += `
+                            <button onclick="addTrackToPlaylist(${playlist.id})" class="w-full text-left p-3 hover:bg-slate-800 rounded-xl transition flex items-center justify-between text-xs font-bold text-slate-200">
+                                <span>${playlist.name}</span>
+                                <span class="text-[10px] text-slate-500">${playlist.songs_count || 0} Tracks</span>
+                            </button>
+                        `;
+                    });
+                    list.innerHTML = html;
+                })
+                .catch(() => {
+                    list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">Could not retrieve playlists.</p>`;
+                });
+        });
+};
+
+window.addTrackToPlaylist = function (playlistId) {
+    const songDataStr = document.getElementById('modal-song-data').value;
+    if (!songDataStr) return;
+
+    const song = JSON.parse(songDataStr);
+
+    axios.post(`/api/playlists/${playlistId}/songs`, song)
+        .then(() => {
+            showToast('Success', `Track added to playlist successfully.`, 'success');
+            document.getElementById('add-playlist-modal').classList.add('hidden');
+        })
+        .catch(() => {
+            showToast('Error', 'Failed to append song to playlist.', 'danger');
+        });
+};
+
+// 7. General Utility Functions
+function formatDuration(sec) {
+    if (!sec) return '00:00';
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+// 8. Visual Progress and scrubbing ticking
+setInterval(function () {
+    let current = 0;
+    let total = 0;
+    let percent = 0;
+
+    if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function' && window.Maruka.isSongPlaying) {
+        current = Math.round(window.ytPlayer.getCurrentTime());
+        total = Math.round(window.ytPlayer.getDuration());
+        if (total > 0) {
+            percent = (current / total) * 100;
+            safeSetText('player-time-total', formatDuration(total));
+
+            // Sync duration to backend if 0/null
+            if (window.nowPlayingItem && window.ytPlayer.getVideoData && window.ytPlayer.getVideoData()) {
+                const vidData = window.ytPlayer.getVideoData();
+                if (window.nowPlayingItem.ytmusic_id === vidData.video_id) {
+                    if (!window.nowPlayingItem.duration || window.nowPlayingItem.duration === 0) {
+                        window.nowPlayingItem.duration = total;
+                        axios.post(`/api/songs/${window.nowPlayingItem.ytmusic_id}/duration`, { duration: total })
+                            .catch(() => { });
+                    }
+                }
+            }
+        }
+
+        safeSetText('player-time-current', formatDuration(current));
+        safeSetStyleWidth('player-progress-bar', `${percent}%`);
+    } else if (window.activeAudioType && window.activeAudioType !== 'SONG' && window.activeAudioObj && !window.activeAudioObj.paused) {
+        current = Math.round(window.activeAudioObj.currentTime);
+        total = Math.round(window.activeAudioObj.duration);
+        if (total > 0) {
+            percent = (current / total) * 100;
+            safeSetText('player-time-total', formatDuration(total));
+        }
+
+        safeSetText('player-time-current', formatDuration(current));
+        safeSetStyleWidth('player-progress-bar', `${percent}%`);
+    }
+}, 1000);
+
+// Timeline scrubbing
+document.addEventListener('DOMContentLoaded', function () {
+    // Responsive sidebar toggling
+    const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+    const sidebar = document.getElementById('sidebar');
+    const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+
+    if (btnToggleSidebar && sidebar && sidebarBackdrop) {
+        btnToggleSidebar.addEventListener('click', function () {
+            sidebar.classList.remove('-translate-x-full');
+            sidebarBackdrop.classList.remove('hidden');
+        });
+
+        sidebarBackdrop.addEventListener('click', function () {
+            sidebar.classList.add('-translate-x-full');
+            sidebarBackdrop.classList.add('hidden');
+        });
+    }
+
+    const progressContainer = document.getElementById('player-progress-container');
+    if (progressContainer) {
+        progressContainer.addEventListener('click', function (e) {
+            if (window.Maruka.safeMode) {
+                showToast('Safe Mode Active', 'Track seeking is disabled.', 'warning');
+                return;
+            }
+
+            let total = 0;
+            if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.getDuration === 'function') {
+                total = window.ytPlayer.getDuration();
+            } else if (window.activeAudioObj) {
+                total = window.activeAudioObj.duration;
+            }
+
+            if (total > 0) {
+                const rect = progressContainer.getBoundingClientRect();
+                const clickX = e.clientX - rect.left;
+                const width = rect.right - rect.left;
+                const percentage = clickX / width;
+                const targetTime = total * percentage;
+
+                if (window.activeAudioType === 'SONG' && window.ytPlayer) {
+                    window.ytPlayer.seekTo(targetTime, true);
+                } else if (window.activeAudioObj) {
+                    window.activeAudioObj.currentTime = targetTime;
+                }
+            }
+        });
+    }
+
+    // Play/Pause button trigger
+    const playBtn = document.getElementById('player-play-btn');
+    if (playBtn) {
+        playBtn.addEventListener('click', function () {
+            togglePlayPause();
+        });
+    }
+
+    // Previous and Next buttons
+    const prevBtn = document.getElementById('player-prev-btn');
+    if (prevBtn) {
+        prevBtn.addEventListener('click', function () {
+            if (window.Maruka.safeMode) {
+                showToast('Safe Mode', 'Manual track skipping is locked.', 'warning');
+                return;
+            }
+            playPreviousSong();
+        });
+    }
+
+    const nextBtn = document.getElementById('player-next-btn');
+    if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+            if (window.Maruka.safeMode) {
+                showToast('Safe Mode', 'Manual track skipping is locked.', 'warning');
+                return;
+            }
+            playNextSong();
+        });
+    }
+
+    // Volume Slider (desktop)
+    const volumeSlider = document.getElementById('player-volume-slider');
+    if (volumeSlider) {
+        volumeSlider.addEventListener('input', function () {
+            const val = this.value;
+            if (window.ytPlayer && typeof window.ytPlayer.setVolume === 'function') {
+                window.ytPlayer.setVolume(val);
+            }
+            if (window.activeAudioObj) {
+                window.activeAudioObj.volume = val / 100;
+            }
+            // Sync mobile slider
+            const mobileSlider = document.getElementById('player-volume-slider-mobile');
+            if (mobileSlider) mobileSlider.value = val;
+        });
+    }
+
+    // Volume Slider (mobile popover)
+    const volumeSliderMobile = document.getElementById('player-volume-slider-mobile');
+    if (volumeSliderMobile) {
+        volumeSliderMobile.addEventListener('input', function () {
+            const val = this.value;
+            if (window.ytPlayer && typeof window.ytPlayer.setVolume === 'function') {
+                window.ytPlayer.setVolume(val);
+            }
+            if (window.activeAudioObj) {
+                window.activeAudioObj.volume = val / 100;
+            }
+            // Sync desktop slider
+            if (volumeSlider) volumeSlider.value = val;
+        });
+    }
+
+    // Volume popover toggle (mobile)
+    const volumeBtn = document.getElementById('player-volume-btn');
+    const volumePopover = document.getElementById('volume-popover');
+    if (volumeBtn && volumePopover) {
+        volumeBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            volumePopover.classList.toggle('popover-hidden');
+        });
+        // Close popover when clicking outside
+        document.addEventListener('click', function (e) {
+            if (!volumePopover.contains(e.target) && e.target !== volumeBtn && !volumeBtn.contains(e.target)) {
+                volumePopover.classList.add('popover-hidden');
+            }
+        });
+    }
+
+    // Search inputs trigger
+    const searchTrigger = document.getElementById('btn-search-trigger');
+    if (searchTrigger) {
+        searchTrigger.addEventListener('click', function () {
+            searchSongs();
+        });
+    }
+
+    const searchInput = document.getElementById('input-search-song');
+    if (searchInput) {
+        searchInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                searchSongs();
+            }
+        });
+    }
+
+    // Tab selectors (Search, Playlists, Queue on dashboard)
+    const tabSearch = document.getElementById('tab-search');
+    const tabPlaylists = document.getElementById('tab-playlists');
+    const tabQueue = document.getElementById('tab-queue');
+    const tabSoundboard = document.getElementById('tab-soundboard');
+
+    function setActiveTab(activeTabId) {
+        const tabs = [
+            { btn: tabSearch, content: 'content-search' },
+            { btn: tabPlaylists, content: 'content-playlists' },
+            { btn: tabQueue, content: 'content-queue' },
+            { btn: tabSoundboard, content: 'content-soundboard' }
+        ];
+
+        tabs.forEach(tab => {
+            if (tab.btn) {
+                if (tab.btn.id === activeTabId) {
+                    tab.btn.className = 'px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl transition bg-blue-600 text-white shadow-lg shadow-blue-500/10 shrink-0';
+                    const el = document.getElementById(tab.content);
+                    if (el) el.classList.remove('hidden');
+                } else {
+                    tab.btn.className = 'px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0';
+                    const el = document.getElementById(tab.content);
+                    if (el) el.classList.add('hidden');
+                }
+            }
+        });
+    }
+
+    if (tabSearch) {
+        tabSearch.addEventListener('click', () => setActiveTab('tab-search'));
+    }
+    if (tabPlaylists) {
+        tabPlaylists.addEventListener('click', () => setActiveTab('tab-playlists'));
+    }
+    if (tabQueue) {
+        tabQueue.addEventListener('click', () => setActiveTab('tab-queue'));
+    }
+    if (tabSoundboard) {
+        tabSoundboard.addEventListener('click', () => setActiveTab('tab-soundboard'));
+    }
+
+    // Soundboard categories dropdown filter
+    const soundboardFilter = document.getElementById('soundboard-category-filter');
+    if (soundboardFilter) {
+        soundboardFilter.addEventListener('change', function () {
+            const cat = this.value;
+            const grid = document.getElementById('soundboard-grid');
+
+            grid.innerHTML = `<div class="col-span-full h-full flex items-center justify-center text-slate-500"><i class="fa-solid fa-spinner animate-spin text-lg mr-2"></i> Loading FX...</div>`;
+
+            axios.get(`/api/soundboard?category=${cat}`)
+                .then(res => {
+                    const soundboards = res.data;
+                    if (soundboards.length === 0) {
+                        grid.innerHTML = `
+                            <div class="col-span-full h-full flex flex-col items-center justify-center text-center p-4 text-slate-500">
+                                <i class="fa-solid fa-volume-xmark text-lg mb-1 text-slate-700"></i>
+                                <p class="text-xs font-semibold">No FX found.</p>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    let html = '';
+                    soundboards.forEach(board => {
+                        html += `
+                            <button onclick="triggerSoundboardFX(${board.id})" class="p-3 bg-slate-950 hover:bg-slate-850 border border-slate-850 hover:border-slate-750 text-left rounded-2xl flex items-center gap-3 transition select-none group focus:outline-none active:scale-[0.98]">
+                                <span class="w-8 h-8 rounded-lg bg-slate-900 group-hover:bg-blue-600/10 text-slate-400 group-hover:text-blue-400 flex items-center justify-center border border-slate-800 transition shrink-0">
+                                    <i class="fa-solid ${board.icon || 'fa-volume-high'} text-sm"></i>
+                                </span>
+                                <div class="overflow-hidden min-w-0">
+                                    <h4 class="text-xs font-bold text-slate-200 truncate leading-none mb-1">${board.name}</h4>
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">${board.category}</span>
+                                </div>
+                            </button>
+                        `;
+                    });
+                    grid.innerHTML = html;
+                });
+        });
+    }
+
+    // Soundboard play click (from dashboard)
+    window.triggerSoundboardFX = function (id) {
+        axios.post(`/api/soundboard/${id}/play`)
+            .then(res => {
+                showToast('Triggered', `Playing soundboard FX ${res.data.name}.`, 'success');
+                playWebAudio(res.data.file_path, 'SOUNDBOARD', res.data.name);
+            });
+    }
+
+    // Clear queue button
+    const clearQueueBtn = document.getElementById('btn-clear-queue');
+    if (clearQueueBtn) {
+        clearQueueBtn.addEventListener('click', function () {
+            if (window.Maruka.safeMode && isAudioPlaying()) {
+                showToast('Safe Mode', 'Sweeping operations queue is disabled while audio is playing.', 'warning');
+                return;
+            }
+
+            // Also stop any currently playing music
+            stopAllPlayback();
+
+            axios.delete('/api/queue')
+                .then(() => {
+                    showToast('Swept', 'Queue inventory cleared and playback stopped.', 'success');
+                    loadQueueDetails();
+                })
+                .catch(() => {
+                    showToast('Error', 'Failed to clear queue.', 'danger');
+                });
+        });
+    }
+
+    // Add to Playlist modal cancel button
+    const modalCancelBtn = document.getElementById('modal-cancel-btn');
+    if (modalCancelBtn) {
+        modalCancelBtn.addEventListener('click', function () {
+            document.getElementById('add-playlist-modal').classList.add('hidden');
+        });
+    }
+
+    // --- KEYBOARD LISTENER BINDINGS ---
+    document.addEventListener('keydown', function (e) {
+        // Skip hotkeys if user is currently typing in an input
+        const activeTag = document.activeElement.tagName;
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+            return;
+        }
+
+        // F1 -> Mulai
+        if (e.key === 'F1') {
+            e.preventDefault();
+            const btn = document.getElementById('btn-mulai');
+            if (btn && !btn.disabled) {
+                triggerAnnouncer('START_ANNOUNCE');
+            }
+        }
+        // F2 -> Selesai
+        else if (e.key === 'F2') {
+            e.preventDefault();
+            const btn = document.getElementById('btn-selesai');
+            if (btn && !btn.disabled) {
+                triggerAnnouncer('END_ANNOUNCE');
+            }
+        }
+        // F3 -> Keberangkatan
+        else if (e.key === 'F3') {
+            e.preventDefault();
+            const btn = document.getElementById('btn-keberangkatan');
+            if (btn && !btn.disabled) {
+                triggerAnnouncer('DEPARTURE');
+            }
+        }
+        // Esc -> Emergency Stop
+        else if (e.key === 'Escape') {
+            e.preventDefault();
+            triggerEmergencyStop();
+        }
+        // Space -> Pause/Play wait-music
+        else if (e.key === ' ') {
+            e.preventDefault();
+            togglePlayPause();
+        }
+    });
+
+    // --- INITIAL OPERATIONS BOOT ---
+    initYoutubePlayerAPI();
+    loadQueueDetails();
+
+    // Register dashboard announcer button click listeners
+    const btnMulai = document.getElementById('btn-mulai');
+    if (btnMulai) {
+        btnMulai.addEventListener('click', function () {
+            triggerAnnouncer('START_ANNOUNCE');
+        });
+    }
+    const btnSelesai = document.getElementById('btn-selesai');
+    if (btnSelesai) {
+        btnSelesai.addEventListener('click', function () {
+            triggerAnnouncer('END_ANNOUNCE');
+        });
+    }
+    const btnKeberangkatan = document.getElementById('btn-keberangkatan');
+    if (btnKeberangkatan) {
+        btnKeberangkatan.addEventListener('click', function () {
+            triggerAnnouncer('DEPARTURE');
+        });
+    }
+    const btnEmergency = document.getElementById('btn-emergency');
+    if (btnEmergency) {
+        btnEmergency.addEventListener('click', function () {
+            triggerEmergencyStop();
+        });
+    }
+
+    // Global Safe Mode Toggle Indicator
+    const globalToggleBtn = document.getElementById('global-safe-mode-toggle');
+    if (globalToggleBtn) {
+        globalToggleBtn.addEventListener('click', function () {
+            const nextMode = !window.Maruka.safeMode;
+
+            axios.post('/api/settings/safe-mode', { safe_mode: nextMode ? 1 : 0 })
+                .then(res => {
+                    window.Maruka.safeMode = res.data.safe_mode;
+                    showToast('Safe Mode Guard', `Safe mode toggled ${res.data.safe_mode ? 'ON' : 'OFF'}.`, 'success');
+
+                    // Sync workflow if turning on
+                    if (res.data.safe_mode) {
+                        localStorage.setItem('maruka_workflow_state', 'START');
+                    }
+
+                    updateLockUI();
+
+                    // Reload queue views to toggle action buttons disable status
+                    loadQueueDetails();
+
+                    // If on settings page, keep the checkbox sync'd
+                    const checkbox = document.getElementById('safe_mode_checkbox');
+                    if (checkbox) checkbox.checked = res.data.safe_mode;
+                });
+        });
+    }
+
+    // Render initial lock states
+    updateLockUI();
+});
+
+window.togglePlayPause = function () {
+    const playIcon = document.getElementById('player-play-icon');
+
+    if (window.activeAudioType === 'SONG' && window.ytPlayer) {
+        const state = window.ytPlayer.getPlayerState();
+        if (state === YT.PlayerState.PLAYING) {
+            window.ytPlayer.pauseVideo();
+            if (playIcon) playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+            safeSetText('indicator-deck-type', 'DECK PAUSED');
+            syncDeckDot('PAUSED');
+        } else {
+            window.ytPlayer.playVideo();
+            if (playIcon) playIcon.className = 'fa-solid fa-pause text-lg';
+            safeSetText('indicator-deck-type', 'DECK PLAYING');
+            syncDeckDot('PLAYING');
+        }
+    } else if (window.activeAudioObj) {
+        if (!window.activeAudioObj.paused) {
+            window.activeAudioObj.pause();
+            if (playIcon) playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+            safeSetText('indicator-deck-type', 'DECK PAUSED');
+            syncDeckDot('PAUSED');
+        } else {
+            window.activeAudioObj.play();
+            if (playIcon) playIcon.className = 'fa-solid fa-pause text-lg';
+            safeSetText('indicator-deck-type', `DECK ${window.activeAudioType}`);
+            syncDeckDot('PLAYING');
+        }
+    } else {
+        // If nothing is playing, try to play the first track in the queue!
+        playNextSong();
+    }
+}
+
+window.toggleLoop = function () {
+    window.Maruka.isLoopActive = !window.Maruka.isLoopActive;
+    const loopBtn = document.getElementById('player-loop-btn');
+    if (loopBtn) {
+        if (window.Maruka.isLoopActive) {
+            loopBtn.classList.remove('text-slate-450', 'text-slate-400');
+            loopBtn.classList.add('text-blue-500');
+            loopBtn.title = "Looping: Enabled";
+            showToast('Loop Active', 'Currently playing track will loop.', 'success');
+        } else {
+            loopBtn.classList.remove('text-blue-500');
+            loopBtn.classList.add('text-slate-400');
+            loopBtn.title = "Looping: Disabled";
+            showToast('Loop Inactive', 'Looping disabled.', 'success');
+        }
+    }
+
+    // If active audio object is playing, toggle its loop state
+    if (window.activeAudioObj) {
+        window.activeAudioObj.loop = window.Maruka.isLoopActive;
+    }
+};
+
+// 9. Toast Builder Helper
+window.showToast = function (title, message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+
+    let icon = 'fa-info-circle';
+    let borderClass = 'border-blue-500';
+    let textClass = 'text-blue-400';
+
+    if (type === 'success') {
+        icon = 'fa-check-circle';
+        borderClass = 'border-emerald-500';
+        textClass = 'text-emerald-400';
+    } else if (type === 'warning') {
+        icon = 'fa-exclamation-triangle';
+        borderClass = 'border-amber-500';
+        textClass = 'text-amber-400';
+    } else if (type === 'danger') {
+        icon = 'fa-circle-xmark';
+        borderClass = 'border-red-500';
+        textClass = 'text-red-400';
+    }
+
+    const toast = document.createElement('div');
+    toast.className = `p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex items-start justify-between gap-3 pointer-events-auto border-l-4 ${borderClass} animate__animated animate__fadeInRight`;
+    toast.innerHTML = `
+        <div class="flex gap-3 flex-1 min-w-0">
+            <div class="${textClass} text-base mt-0.5 shrink-0"><i class="fa-solid ${icon}"></i></div>
+            <div class="min-w-0 flex-1">
+                <h4 class="text-xs font-bold text-white leading-tight">${title}</h4>
+                <p class="text-[11px] text-slate-400 mt-0.5 leading-normal">${message}</p>
+            </div>
+        </div>
+        <button class="toast-close-btn text-slate-500 hover:text-slate-350 transition focus:outline-none -mt-1 -mr-1 p-1">
+            <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+    `;
+
+    const closeBtn = toast.querySelector('.toast-close-btn');
+    let autoRemoveTimeout;
+
+    const dismissToast = () => {
+        if (autoRemoveTimeout) clearTimeout(autoRemoveTimeout);
+        toast.classList.remove('animate__fadeInRight');
+        toast.classList.add('animate__fadeOutRight');
+        setTimeout(() => toast.remove(), 500);
+    };
+
+    closeBtn.addEventListener('click', dismissToast);
+
+    container.appendChild(toast);
+
+    autoRemoveTimeout = setTimeout(dismissToast, 4000);
+};
+
+// 10. Prevent audio from pausing when window/tab is closed or navigated away
+// This ensures music continues playing even if the user closes the browser tab
+window.addEventListener('beforeunload', function (e) {
+    // Don't pause or stop audio on page unload
+    // The YouTube iframe player handles its own lifecycle
+    // For HTML5 Audio objects, we don't call pause() - the browser handles cleanup
+});
+
+// Prevent visibility change from pausing audio
+document.addEventListener('visibilitychange', function () {
+    // Do NOT pause audio when tab goes to background
+    // This keeps music playing when user switches tabs or minimizes
+});

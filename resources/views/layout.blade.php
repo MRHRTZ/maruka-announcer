@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950 text-slate-100 dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ $settings['station_name'] ?? 'Maruka Central Station' }} - Maruka Announcer</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Animate.css -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+    
+    <!-- Tailwind Asset -->
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-radial-gradient: radial-gradient(circle at top, #1e293b, #0f172a, #020617);
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-primary {
+            background: rgba(30, 41, 59, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(59, 130, 246, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(59, 130, 246, 0.5);
+        }
+    </style>
+</head>
+<body class="h-full overflow-hidden flex flex-col antialiased">
+
+    <!-- FIRST LAUNCH MODAL -->
+    <div id="first-launch-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md animate__animated animate__fadeIn">
+        <div class="glass-primary max-w-2xl w-full rounded-3xl p-8 shadow-2xl relative overflow-hidden flex flex-col items-center text-center animate__animated animate__zoomIn">
+            <div class="absolute -right-16 -top-16 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl"></div>
+            <div class="absolute -left-16 -bottom-16 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl"></div>
+            
+            <!-- Logo & Title -->
+            <div class="w-20 h-20 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 mb-6">
+                <i class="fa-solid fa-train-subway text-4xl text-white"></i>
+            </div>
+            
+            <h1 class="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">
+                MARUKA ANNOUNCER
+            </h1>
+            <p class="text-sm font-semibold text-blue-400 mb-2">Version 1.0.0 (L12 Production)</p>
+            <p class="text-slate-300 text-sm max-w-lg mb-6 leading-relaxed">
+                Smart operations terminal for railway station controllers. Built to simplify announcer queues, auto-play waiting music, and trigger immediate warnings.
+            </p>
+            
+            <!-- Guides and Keyboard Shortcuts -->
+            <div class="w-full text-left bg-slate-900/60 border border-slate-800 rounded-2xl p-5 mb-8">
+                <h3 class="font-bold text-slate-100 text-sm mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-keyboard text-blue-400"></i> Keyboard Operations & Shortcuts
+                </h3>
+                <div class="grid grid-cols-2 gap-4 text-xs">
+                    <div class="flex items-center gap-2">
+                        <kbd class="px-2 py-1 bg-slate-800 rounded border border-slate-700 text-slate-200">F1</kbd>
+                        <span class="text-slate-300">Mulai Announce</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <kbd class="px-2 py-1 bg-slate-800 rounded border border-slate-700 text-slate-200">F2</kbd>
+                        <span class="text-slate-300">Selesai Announce</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <kbd class="px-2 py-1 bg-slate-800 rounded border border-slate-700 text-slate-200">F3</kbd>
+                        <span class="text-slate-300">Keberangkatan Kereta</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <kbd class="px-2 py-1 bg-slate-800 rounded border border-slate-700 text-slate-200">SPACE</kbd>
+                        <span class="text-slate-300">Play / Pause Music</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <kbd class="px-2 py-1 bg-slate-800 rounded border border-slate-700 text-slate-200">ESC</kbd>
+                        <span class="text-red-400 font-bold">EMERGENCY STOP</span>
+                    </div>
+                </div>
+                
+                <h3 class="font-bold text-slate-100 text-sm mt-4 mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-blue-400"></i> Smart Lock Workflow
+                </h3>
+                <p class="text-[11px] text-slate-400 leading-normal">
+                    When **Safe Mode** is ON, the system blocks incorrect operational steps. Announcer triggers must go in sequence: **Mulai Announce** &rarr; **Selesai Announce** &rarr; **Keberangkatan**.
+                </p>
+            </div>
+            
+            <button id="btn-close-welcome" class="w-full py-4 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-600 text-white font-bold rounded-2xl transition duration-300 shadow-lg shadow-blue-500/25 active:scale-[0.98]">
+                Mulai Operasional
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN CONTAINER -->
+    <div class="flex-1 flex overflow-hidden">
+        
+        <!-- Mobile Sidebar Backdrop -->
+        <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-sm hidden md:hidden"></div>
+
+        <!-- SIDEBAR -->
+        <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-72 bg-slate-900 border-r border-slate-800 flex flex-col justify-between select-none transition-transform duration-300 ease-in-out -translate-x-full md:translate-x-0 md:static">
+            <div>
+                <!-- Brand Header -->
+                <div class="p-6 flex items-center gap-3 border-b border-slate-800/80">
+                    <div class="w-10 h-10 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/10">
+                        <i class="fa-solid fa-train text-lg text-white"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-black tracking-tight text-white leading-none">MARUKA</h2>
+                        <span class="text-[10px] uppercase tracking-wider text-slate-400 font-extrabold">Announcer system</span>
+                    </div>
+                </div>
+                
+                <!-- Nav Menu Links -->
+                <nav class="p-4 space-y-1">
+                    <a href="{{ route('dashboard') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('dashboard') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-gauge-high text-lg"></i> Dashboard
+                    </a>
+                    <a href="{{ route('playlists.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('playlists.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-music text-lg"></i> Playlists
+                    </a>
+                    <a href="{{ route('soundboard.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('soundboard.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-volume-high text-lg"></i> Soundboard
+                    </a>
+                    <a href="{{ route('announcer.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('announcer.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-bullhorn text-lg"></i> Announcer Audio
+                    </a>
+                    <a href="{{ route('history.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('history.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-clock-rotate-left text-lg"></i> Audit Logs
+                    </a>
+                    <a href="{{ route('settings.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('settings.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-sliders text-lg"></i> Settings
+                    </a>
+                    @if(Auth::user() && Auth::user()->isAdmin())
+                    <a href="{{ route('users.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('users.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-users text-lg"></i> User Management
+                    </a>
+                    @endif
+                </nav>
+            </div>
+            
+            <!-- User Footer Status -->
+            <div class="h-20 px-6 border-t border-slate-850 bg-slate-950/40 flex items-center">
+                <div class="flex items-center gap-3 px-2">
+                    <div class="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center text-blue-400 border border-slate-700">
+                        <i class="fa-solid fa-user-circle text-2xl"></i>
+                    </div>
+                    <div class="overflow-hidden">
+                        <p class="text-xs font-bold text-white truncate leading-none mb-1">{{ Auth::user() ? Auth::user()->name : 'Guest Operator' }}</p>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-slate-800 text-blue-400 border border-slate-700">
+                            {{ Auth::user() ? Auth::user()->role->name : 'guest' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CONTENT AREA -->
+        <main class="flex-1 flex flex-col bg-slate-950 overflow-hidden relative">
+            <!-- Header bar -->
+            <header class="h-16 border-b border-slate-900 px-4 md:px-8 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <button id="btn-toggle-sidebar" class="md:hidden text-slate-450 hover:text-white p-2 hover:bg-slate-900 rounded-xl focus:outline-none" title="Toggle Sidebar">
+                        <i class="fa-solid fa-bars text-lg"></i>
+                    </button>
+                    <h2 class="text-sm md:text-lg font-bold text-white tracking-tight flex items-center gap-2 md:gap-3">
+                        @yield('page_title', 'Operator Dashboard')
+                    </h2>
+                </div>
+                
+                <!-- Safe Mode & Station status indicators -->
+                <div class="flex items-center gap-4">
+                    <!-- Station Indicator -->
+                    <span class="text-xs font-semibold text-slate-400 hidden sm:inline flex items-center gap-2">
+                        <i class="fa-solid fa-network-wired text-blue-500"></i> 
+                        <span id="header-station-name">{{ App\Models\Setting::getValue('station_name', 'Maruka Central Station') }}</span>
+                    </span>
+                    
+                    <!-- Safe Mode Global Indicator Toggle -->
+                    <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-full px-3 py-1.5">
+                        <span class="text-[11px] font-bold tracking-wider text-slate-400 uppercase">Safe Mode</span>
+                        <button id="global-safe-mode-toggle" class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none bg-blue-600" role="switch" aria-checked="true">
+                            <span aria-hidden="true" class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-5"></span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+            
+            <!-- Main Sub-View Content -->
+            <div class="flex-1 overflow-y-auto p-4 md:p-8 pb-32">
+                @yield('content')
+            </div>
+        </main>
+    </div>
+
+    <!-- TOAST ALERTS CONTAINER -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- GLOBAL LOADING OVERLAY -->
+    <div id="global-loading-overlay" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm">
+        <div class="glass-primary w-full max-w-sm rounded-3xl p-6 shadow-2xl text-center animate__animated animate__fadeIn">
+            <div class="mx-auto w-14 h-14 rounded-2xl bg-blue-600/10 border border-blue-500/20 flex items-center justify-center mb-4">
+                <i class="fa-solid fa-spinner animate-spin text-2xl text-blue-400"></i>
+            </div>
+            <h3 id="global-loading-title" class="text-lg font-bold text-white mb-1">Loading</h3>
+            <p id="global-loading-message" class="text-sm text-slate-400">Please wait...</p>
+        </div>
+    </div>
+
+    <!-- GLOBAL CONFIRM MODAL -->
+    <div id="global-confirm-modal" class="fixed inset-0 z-[61] hidden flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate__animated animate__fadeIn">
+        <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn">
+            <div class="flex items-start gap-4 mb-6">
+                <div id="global-confirm-icon-wrap" class="w-12 h-12 rounded-2xl flex items-center justify-center bg-red-950/40 border border-red-900/50 text-red-400 shrink-0">
+                    <i id="global-confirm-icon" class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <div class="min-w-0">
+                    <h3 id="global-confirm-title" class="text-xl font-extrabold text-white leading-tight">Confirm Action</h3>
+                    <p id="global-confirm-message" class="text-sm text-slate-400 mt-2 leading-relaxed">Are you sure?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-3">
+                <button id="global-confirm-cancel" class="px-4 py-2 bg-slate-850 hover:bg-slate-800 rounded-xl text-xs font-bold text-slate-300 transition">
+                    Cancel
+                </button>
+                <button id="global-confirm-submit" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-red-500/10">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HIDDEN YOUTUBE IFRAME PLAYER FOR AUDIO API BRIDGING -->
+    <div id="yt-player-container" class="absolute -top-96 -left-96 w-10 h-10 opacity-0 pointer-events-none overflow-hidden">
+        <div id="hidden-youtube-player"></div>
+    </div>
+
+    <!-- Global Javascript Variables and Iframe API Loader -->
+    <script>
+        // Store user role and state on window
+        window.Maruka = {
+            userId: {{ Auth::id() ?? 0 }},
+            role: "{{ Auth::user() && Auth::user()->role ? Auth::user()->role->name : 'guest' }}",
+            safeMode: {{ App\Models\Setting::getValue('safe_mode', '1') === '1' ? 'true' : 'false' }},
+            activeAudio: null,
+            audioQueue: [],
+            currentQueueIndex: -1,
+            isSongPlaying: false,
+            isLoopActive: false,
+            stationName: "{{ App\Models\Setting::getValue('station_name', 'Maruka Central Station') }}"
+        };
+
+        window.__confirmAction = null;
+
+        window.showLoadingOverlay = function(message = 'Please wait...') {
+            const overlay = document.getElementById('global-loading-overlay');
+            const title = document.getElementById('global-loading-title');
+            const msg = document.getElementById('global-loading-message');
+            if (!overlay) return;
+            if (title) title.innerText = 'Loading';
+            if (msg) msg.innerText = message;
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        };
+
+        window.hideLoadingOverlay = function() {
+            const overlay = document.getElementById('global-loading-overlay');
+            if (!overlay) return;
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        };
+
+        window.openConfirmModal = function(options = {}) {
+            const modal = document.getElementById('global-confirm-modal');
+            const title = document.getElementById('global-confirm-title');
+            const message = document.getElementById('global-confirm-message');
+            const confirmBtn = document.getElementById('global-confirm-submit');
+            const iconWrap = document.getElementById('global-confirm-icon-wrap');
+            const icon = document.getElementById('global-confirm-icon');
+
+            if (!modal || !title || !message || !confirmBtn || !iconWrap || !icon) return;
+
+            window.__confirmAction = typeof options.onConfirm === 'function' ? options.onConfirm : null;
+            title.innerText = options.title || 'Confirm Action';
+            message.innerText = options.message || 'Are you sure?';
+            confirmBtn.innerText = options.confirmText || 'Confirm';
+
+            const isDanger = options.type !== 'primary';
+            iconWrap.className = isDanger
+                ? 'w-12 h-12 rounded-2xl flex items-center justify-center bg-red-950/40 border border-red-900/50 text-red-400 shrink-0'
+                : 'w-12 h-12 rounded-2xl flex items-center justify-center bg-blue-950/40 border border-blue-900/50 text-blue-400 shrink-0';
+            icon.className = isDanger
+                ? 'fa-solid fa-triangle-exclamation text-lg'
+                : 'fa-solid fa-circle-question text-lg';
+            confirmBtn.className = isDanger
+                ? 'px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-red-500/10'
+                : 'px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-500/10';
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeConfirmModal = function() {
+            const modal = document.getElementById('global-confirm-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            window.__confirmAction = null;
+        };
+    </script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const confirmModal = document.getElementById('global-confirm-modal');
+            const cancelBtn = document.getElementById('global-confirm-cancel');
+            const submitBtn = document.getElementById('global-confirm-submit');
+
+            if (confirmModal) {
+                confirmModal.addEventListener('click', function (event) {
+                    if (event.target === confirmModal) {
+                        window.closeConfirmModal();
+                    }
+                });
+            }
+
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', function () {
+                    window.closeConfirmModal();
+                });
+            }
+
+            if (submitBtn) {
+                submitBtn.addEventListener('click', function () {
+                    const action = window.__confirmAction;
+                    window.closeConfirmModal();
+                    if (typeof action === 'function') {
+                        action();
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
