@@ -1,8 +1,6 @@
-FROM php:8.2-fpm
+# Stage build
+FROM php:8.2-cli
 
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y nodejs
-    
 RUN apt-get update && apt-get install -y \
     git \
     unzip \
@@ -16,6 +14,9 @@ RUN apt-get update && apt-get install -y \
     libxml2-dev \
     libicu-dev \
     default-mysql-client
+
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y nodejs
 
 RUN docker-php-ext-configure gd \
     --with-freetype \
@@ -35,4 +36,21 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-CMD ["php-fpm"]
+COPY . .
+
+RUN composer install --no-interaction --prefer-dist
+
+RUN php artisan storage:link
+RUN chmod -R 777 storage bootstrap/cache
+RUN mkdir -p storage/framework/cache
+RUN mkdir -p storage/framework/sessions
+RUN mkdir -p storage/framework/views
+
+RUN npm install
+RUN npm run build
+
+EXPOSE 8001
+
+CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8001"]
+
+# CMD ["php-fpm"]
