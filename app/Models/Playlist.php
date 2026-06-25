@@ -10,9 +10,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Playlist extends Model
 {
-    use SoftDeletes;
+    use SoftDeletes, \App\Tenancy\BelongsToStation;
 
     protected $fillable = [
+        'station_id',
         'name',
         'description',
         'is_generated',

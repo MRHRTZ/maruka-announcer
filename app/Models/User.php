@@ -16,6 +16,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'role_id',
+        'station_id',
         'name',
         'username',
         'email',
@@ -38,6 +39,11 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function station(): BelongsTo
+    {
+        return $this->belongsTo(Station::class);
     }
 
     public function playlists(): HasMany
@@ -65,19 +71,55 @@ class User extends Authenticatable
         return $this->hasMany(AnnouncerAudio::class, 'uploaded_by');
     }
 
+    public function googleAccounts(): HasMany
+    {
+        return $this->hasMany(GoogleAccount::class);
+    }
+
     // Role checks
+    public function isOwner(): bool
+    {
+        return $this->role && strtolower($this->role->name) === 'owner';
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role && $this->role->name === 'admin';
+        return $this->role && strtolower($this->role->name) === 'admin';
     }
 
-    public function isOperator(): bool
+    public function isUser(): bool
     {
-        return $this->role && in_array($this->role->name, ['admin', 'operator']);
+        return $this->role && strtolower($this->role->name) === 'user';
     }
 
-    public function isGuest(): bool
+    public function isGuestOfficer(): bool
     {
-        return $this->role && $this->role->name === 'guest';
+        return $this->role && strtolower($this->role->name) === 'guest_officer';
+    }
+
+    public function hasRole(string|array $roles): bool
+    {
+        if ($this->isOwner()) {
+            return true; // Owner has all permissions
+        }
+        
+        $rolesArray = is_array($roles) ? array_map('strtolower', $roles) : [strtolower($roles)];
+        $userRole = strtolower($this->role->name ?? '');
+
+        // Role hierarchy
+        if (in_array('guest_officer', $rolesArray)) {
+            return in_array($userRole, ['guest_officer', 'user', 'admin', 'owner']);
+        }
+        if (in_array('user', $rolesArray)) {
+            return in_array($userRole, ['user', 'admin', 'owner']);
+        }
+        if (in_array('admin', $rolesArray)) {
+            return in_array($userRole, ['admin', 'owner']);
+        }
+        if (in_array('owner', $rolesArray)) {
+            return $userRole === 'owner';
+        }
+
+        return in_array($userRole, $rolesArray);
     }
 }

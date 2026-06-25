@@ -66,12 +66,14 @@
                                     <span class="text-[9px] text-slate-450 block">By {{ $history->uploader ? $history->uploader->name : 'System' }} &bull; {{ $history->created_at->diffForHumans() }}</span>
                                 </div>
                                 @if(!$history->is_active)
-                                    <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
-                                        @csrf
-                                        <button type="submit" class="bg-slate-900 hover:bg-blue-600 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
-                                            Restore
-                                        </button>
-                                    </form>
+                                    @if(!Auth::user()->isGuestOfficer())
+                                        <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
+                                            @csrf
+                                            <button type="submit" class="bg-slate-900 hover:bg-blue-600 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
+                                                Restore
+                                            </button>
+                                        </form>
+                                    @endif
                                 @else
                                     <span class="text-[9px] font-bold uppercase text-blue-400">Active</span>
                                 @endif
@@ -84,20 +86,26 @@
             </div>
 
             <!-- Upload Form -->
-            <form action="{{ route('announcer.upload') }}" method="POST" enctype="multipart/form-data" class="border-t border-slate-800 pt-4 mt-4 space-y-3">
-                @csrf
-                <input type="hidden" name="type" value="START_ANNOUNCE">
-                <div>
-                    <label class="block text-[9px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">Recording Name</label>
-                    <input type="text" name="name" required placeholder="e.g. Start Announce v1" class="w-full px-3 py-2 bg-slate-950 border border-slate-850 rounded-xl text-xs focus:outline-none focus:border-blue-500 transition text-slate-200">
+            @if(!Auth::user()->isGuestOfficer())
+                <form action="{{ route('announcer.upload') }}" method="POST" enctype="multipart/form-data" class="border-t border-slate-800 pt-4 mt-4 space-y-3">
+                    @csrf
+                    <input type="hidden" name="type" value="START_ANNOUNCE">
+                    <div>
+                        <label class="block text-[9px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">Recording Name</label>
+                        <input type="text" name="name" required placeholder="e.g. Start Announce v1" class="w-full px-3 py-2 bg-slate-950 border border-slate-850 rounded-xl text-xs focus:outline-none focus:border-blue-500 transition text-slate-200">
+                    </div>
+                    <div>
+                        <input type="file" name="audio" accept=".mp3,.wav,.ogg" required class="w-full text-[10px] text-slate-405 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 file:cursor-pointer">
+                    </div>
+                    <button type="submit" class="w-full py-2 bg-blue-650 hover:bg-blue-600 text-white font-bold rounded-xl text-xs transition shadow-md">
+                        Upload & Activate
+                    </button>
+                </form>
+            @else
+                <div class="border-t border-slate-800 pt-4 mt-4 text-center text-[10px] text-slate-550 italic">
+                    <i class="fa-solid fa-lock mr-1"></i> Mode tamu tidak diizinkan mengubah audio announcer.
                 </div>
-                <div>
-                    <input type="file" name="audio" accept=".mp3,.wav,.ogg" required class="w-full text-[10px] text-slate-405 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 file:cursor-pointer">
-                </div>
-                <button type="submit" class="w-full py-2 bg-blue-650 hover:bg-blue-600 text-white font-bold rounded-xl text-xs transition shadow-md">
-                    Upload & Activate
-                </button>
-            </form>
+            @endif
         </div>
 
         <!-- END_ANNOUNCE -->
@@ -134,12 +142,14 @@
                                     <span class="text-[9px] text-slate-450 block">By {{ $history->uploader ? $history->uploader->name : 'System' }} &bull; {{ $history->created_at->diffForHumans() }}</span>
                                 </div>
                                 @if(!$history->is_active)
-                                    <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
-                                        @csrf
-                                        <button type="submit" class="bg-slate-900 hover:bg-emerald-605 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
-                                            Restore
-                                        </button>
-                                    </form>
+                                    @if(!Auth::user()->isGuestOfficer())
+                                        <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
+                                            @csrf
+                                            <button type="submit" class="bg-slate-900 hover:bg-emerald-605 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
+                                                Restore
+                                            </button>
+                                        </form>
+                                    @endif
                                 @else
                                     <span class="text-[9px] font-bold uppercase text-emerald-400">Active</span>
                                 @endif
@@ -152,20 +162,26 @@
             </div>
 
             <!-- Upload Form -->
-            <form action="{{ route('announcer.upload') }}" method="POST" enctype="multipart/form-data" class="border-t border-slate-800 pt-4 mt-4 space-y-3">
-                @csrf
-                <input type="hidden" name="type" value="END_ANNOUNCE">
-                <div>
-                    <label class="block text-[9px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">Recording Name</label>
-                    <input type="text" name="name" required placeholder="e.g. End Announce v1" class="w-full px-3 py-2 bg-slate-950 border border-slate-850 rounded-xl text-xs focus:outline-none focus:border-emerald-500 transition text-slate-200">
+            @if(!Auth::user()->isGuestOfficer())
+                <form action="{{ route('announcer.upload') }}" method="POST" enctype="multipart/form-data" class="border-t border-slate-800 pt-4 mt-4 space-y-3">
+                    @csrf
+                    <input type="hidden" name="type" value="END_ANNOUNCE">
+                    <div>
+                        <label class="block text-[9px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">Recording Name</label>
+                        <input type="text" name="name" required placeholder="e.g. End Announce v1" class="w-full px-3 py-2 bg-slate-950 border border-slate-850 rounded-xl text-xs focus:outline-none focus:border-emerald-500 transition text-slate-200">
+                    </div>
+                    <div>
+                        <input type="file" name="audio" accept=".mp3,.wav,.ogg" required class="w-full text-[10px] text-slate-405 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 file:cursor-pointer">
+                    </div>
+                    <button type="submit" class="w-full py-2 bg-emerald-650 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs transition shadow-md">
+                        Upload & Activate
+                    </button>
+                </form>
+            @else
+                <div class="border-t border-slate-800 pt-4 mt-4 text-center text-[10px] text-slate-550 italic">
+                    <i class="fa-solid fa-lock mr-1"></i> Mode tamu tidak diizinkan mengubah audio announcer.
                 </div>
-                <div>
-                    <input type="file" name="audio" accept=".mp3,.wav,.ogg" required class="w-full text-[10px] text-slate-405 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 file:cursor-pointer">
-                </div>
-                <button type="submit" class="w-full py-2 bg-emerald-650 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs transition shadow-md">
-                    Upload & Activate
-                </button>
-            </form>
+            @endif
         </div>
 
         <!-- DEPARTURE -->
@@ -202,12 +218,14 @@
                                     <span class="text-[9px] text-slate-455 block">By {{ $history->uploader ? $history->uploader->name : 'System' }} &bull; {{ $history->created_at->diffForHumans() }}</span>
                                 </div>
                                 @if(!$history->is_active)
-                                    <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
-                                        @csrf
-                                        <button type="submit" class="bg-slate-900 hover:bg-purple-650 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
-                                            Restore
-                                        </button>
-                                    </form>
+                                    @if(!Auth::user()->isGuestOfficer())
+                                        <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
+                                            @csrf
+                                            <button type="submit" class="bg-slate-900 hover:bg-purple-650 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
+                                                Restore
+                                            </button>
+                                        </form>
+                                    @endif
                                 @else
                                     <span class="text-[9px] font-bold uppercase text-purple-400">Active</span>
                                 @endif
@@ -220,20 +238,26 @@
             </div>
 
             <!-- Upload Form -->
-            <form action="{{ route('announcer.upload') }}" method="POST" enctype="multipart/form-data" class="border-t border-slate-800 pt-4 mt-4 space-y-3">
-                @csrf
-                <input type="hidden" name="type" value="DEPARTURE">
-                <div>
-                    <label class="block text-[9px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">Recording Name</label>
-                    <input type="text" name="name" required placeholder="e.g. Departure v1" class="w-full px-3 py-2 bg-slate-950 border border-slate-850 rounded-xl text-xs focus:outline-none focus:border-purple-500 transition text-slate-200">
+            @if(!Auth::user()->isGuestOfficer())
+                <form action="{{ route('announcer.upload') }}" method="POST" enctype="multipart/form-data" class="border-t border-slate-800 pt-4 mt-4 space-y-3">
+                    @csrf
+                    <input type="hidden" name="type" value="DEPARTURE">
+                    <div>
+                        <label class="block text-[9px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">Recording Name</label>
+                        <input type="text" name="name" required placeholder="e.g. Departure v1" class="w-full px-3 py-2 bg-slate-950 border border-slate-850 rounded-xl text-xs focus:outline-none focus:border-purple-500 transition text-slate-200">
+                    </div>
+                    <div>
+                        <input type="file" name="audio" accept=".mp3,.wav,.ogg" required class="w-full text-[10px] text-slate-405 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 file:cursor-pointer">
+                    </div>
+                    <button type="submit" class="w-full py-2 bg-purple-650 hover:bg-purple-600 text-white font-bold rounded-xl text-xs transition shadow-md">
+                        Upload & Activate
+                    </button>
+                </form>
+            @else
+                <div class="border-t border-slate-800 pt-4 mt-4 text-center text-[10px] text-slate-550 italic">
+                    <i class="fa-solid fa-lock mr-1"></i> Mode tamu tidak diizinkan mengubah audio announcer.
                 </div>
-                <div>
-                    <input type="file" name="audio" accept=".mp3,.wav,.ogg" required class="w-full text-[10px] text-slate-405 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 file:cursor-pointer">
-                </div>
-                <button type="submit" class="w-full py-2 bg-purple-650 hover:bg-purple-600 text-white font-bold rounded-xl text-xs transition shadow-md">
-                    Upload & Activate
-                </button>
-            </form>
+            @endif
         </div>
 
     </div>

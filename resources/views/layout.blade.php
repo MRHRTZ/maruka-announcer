@@ -139,6 +139,23 @@
                 
                 <!-- Nav Menu Links -->
                 <nav class="p-4 space-y-1">
+                    @if(Auth::user() && Auth::user()->isOwner())
+                        <div class="px-4 pt-2 pb-1 text-[10px] uppercase font-bold text-amber-500 tracking-wider">Control Center (BCC)</div>
+                        <a href="{{ route('owner.dashboard') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.dashboard') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-chart-line text-lg"></i> Dashboard Owner
+                        </a>
+                        <a href="{{ route('owner.stations') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.stations') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-network-wired text-lg"></i> Kelola Stasiun
+                        </a>
+                        <a href="{{ route('owner.users') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.users') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-users-gear text-lg"></i> Kelola User Global
+                        </a>
+                        <a href="{{ route('owner.invoices') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.invoices') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-file-invoice-dollar text-lg"></i> Tagihan & Lisensi
+                        </a>
+                        <div class="h-px bg-slate-800 my-2"></div>
+                    @endif
+
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('dashboard') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
                         <i class="fa-solid fa-gauge-high text-lg"></i> Dashboard
                     </a>
@@ -158,17 +175,22 @@
                         <i class="fa-solid fa-sliders text-lg"></i> Settings
                     </a>
                     @if(Auth::user() && Auth::user()->isAdmin())
-                    <a href="{{ route('users.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('users.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
-                        <i class="fa-solid fa-users text-lg"></i> User Management
+                        <a href="{{ route('users.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('users.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-users text-lg"></i> User Management
+                        </a>
+                    @endif
+                    @if(Auth::user() && !Auth::user()->isOwner())
+                    <a href="{{ route('billing.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('billing.*') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-credit-card text-lg"></i> Billing & Lisensi
                     </a>
                     @endif
                 </nav>
             </div>
             
             <!-- User Footer Status -->
-            <div class="h-20 px-6 border-t border-slate-850 bg-slate-950/40 flex items-center">
-                <div class="flex items-center gap-3 px-2">
-                    <div class="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center text-blue-400 border border-slate-700">
+            <div class="h-20 px-6 border-t border-slate-850 bg-slate-950/40 flex items-center justify-between">
+                <div class="flex items-center gap-3 px-2 overflow-hidden">
+                    <div class="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center text-blue-400 border border-slate-700 shrink-0">
                         <i class="fa-solid fa-user-circle text-2xl"></i>
                     </div>
                     <div class="overflow-hidden">
@@ -178,6 +200,12 @@
                         </span>
                     </div>
                 </div>
+                <form action="{{ route('logout') }}" method="POST" class="inline">
+                    @csrf
+                    <button type="submit" class="text-slate-400 hover:text-rose-400 p-2" title="Keluar">
+                        <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                    </button>
+                </form>
             </div>
         </aside>
 
@@ -197,9 +225,12 @@
                 <!-- Safe Mode & Station status indicators -->
                 <div class="flex items-center gap-4">
                     <!-- Station Indicator -->
+                    @php
+                        $activeStation = app(\App\Tenancy\TenantManager::class)->getTenant();
+                    @endphp
                     <span class="text-xs font-semibold text-slate-400 hidden sm:inline flex items-center gap-2">
                         <i class="fa-solid fa-network-wired text-blue-500"></i> 
-                        <span id="header-station-name">{{ App\Models\Setting::getValue('station_name', 'Maruka Central Station') }}</span>
+                        <span id="header-station-name">{{ $activeStation ? $activeStation->name : 'Maruka Central Platform' }}</span>
                     </span>
                     
                     <!-- Safe Mode Global Indicator Toggle -->

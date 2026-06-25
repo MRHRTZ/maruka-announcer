@@ -31,17 +31,21 @@ class SettingsController extends Controller
         $safeMode = $this->settingsService->isSafeModeEnabled();
         $stationName = $this->settingsService->getStationName();
         $recommendationsCount = $this->settingsService->getRecommendationsCount();
-        return view('settings', compact('safeMode', 'stationName', 'recommendationsCount'));
+        $stationTheme = $this->settingsService->getTheme();
+        $announcerVoice = $this->settingsService->getAnnouncerVoice();
+        return view('settings', compact('safeMode', 'stationName', 'recommendationsCount', 'stationTheme', 'announcerVoice'));
     }
 
     /**
-     * Update settings (Safe Mode, Station Name).
+     * Update settings (Safe Mode, Station Name, Theme, Voice).
      */
     public function update(Request $request)
     {
         $request->validate([
             'station_name' => 'required|string|max:255',
             'recommendations_count' => 'required|integer|min:1|max:20',
+            'station_theme' => 'required|string|in:emerald,ocean,sunset,dark',
+            'announcer_voice' => 'required|string|in:female,male',
         ]);
 
         $this->settingsService->setStationName($request->input('station_name'));
@@ -50,8 +54,10 @@ class SettingsController extends Controller
         $this->settingsService->setSafeMode($safeMode);
 
         $this->settingsService->setRecommendationsCount((int) $request->input('recommendations_count'));
+        $this->settingsService->setTheme($request->input('station_theme'));
+        $this->settingsService->setAnnouncerVoice($request->input('announcer_voice'));
 
-        return redirect()->back()->with('success', 'Settings updated successfully.');
+        return redirect()->back()->with('success', 'Pengaturan stasiun berhasil diperbarui.');
     }
 
     /**
@@ -69,7 +75,7 @@ class SettingsController extends Controller
         return response()->json([
             'success' => true,
             'safe_mode' => $safeMode,
-            'message' => 'Safe Mode toggled ' . ($safeMode ? 'ON' : 'OFF')
+            'message' => 'Safe Mode berhasil diubah menjadi ' . ($safeMode ? 'AKTIF' : 'NON-AKTIF')
         ]);
     }
 
@@ -89,11 +95,11 @@ class SettingsController extends Controller
     {
         $user = Auth::user();
         if (!$user->isAdmin()) {
-            abort(403, 'Unauthorized action.');
+            abort(403, 'Aksi tidak diizinkan.');
         }
 
-        $users = User::with('role')->get();
-        $roles = Role::all();
+        $users = User::where('station_id', $user->station_id)->with('role')->get();
+        $roles = Role::where('name', '!=', 'OWNER')->get();
 
         return view('users', compact('users', 'roles'));
     }
@@ -112,17 +118,17 @@ class SettingsController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $user = User::findOrFail($id);
+        $user = User::where('station_id', $currentUser->station_id)->findOrFail($id);
         
-        if ($user->username === 'guest') {
-            return response()->json(['error' => 'Cannot modify guest account.'], 400);
+        if (str_starts_with($user->username, 'guest_')) {
+            return response()->json(['error' => 'Akun Petugas Tamu tidak dapat diubah.'], 400);
         }
 
         $user->update(['role_id' => $request->input('role_id')]);
 
         return response()->json([
             'success' => true,
-            'message' => 'User role updated successfully'
+            'message' => 'Peran pengguna berhasil diperbarui'
         ]);
     }
 

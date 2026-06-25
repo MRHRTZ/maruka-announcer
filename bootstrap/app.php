@@ -12,7 +12,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
-            \App\Http\Middleware\AutoGuestLogin::class,
+            \App\Http\Middleware\TenantScopeMiddleware::class,
+        ]);
+
+        $middleware->alias([
+            'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'geofence' => \App\Http\Middleware\GeofenceMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

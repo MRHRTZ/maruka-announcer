@@ -11,16 +11,20 @@ class RoleSeeder extends Seeder
     {
         $roles = [
             [
-                'name' => 'admin',
-                'description' => 'System Administrator with full access to settings, user management, and logs.'
+                'name' => 'OWNER',
+                'description' => 'Pemilik Platform dengan akses penuh ke manajemen stasiun, keuangan, dan pengguna global.'
             ],
             [
-                'name' => 'operator',
-                'description' => 'Station Operator with access to announcer buttons, music queue, and soundboard.'
+                'name' => 'ADMIN',
+                'description' => 'Administrator Stasiun dengan akses penuh ke operasional stasiun, pengguna stasiun, dan setelan stasiun.'
             ],
             [
-                'name' => 'guest',
-                'description' => 'Guest Operator with default access. Reverts to standard operation.'
+                'name' => 'USER',
+                'description' => 'Operator Stasiun dengan akses pemutaran musik, announcer, antrean, dan melihat audit log diri sendiri.'
+            ],
+            [
+                'name' => 'GUEST_OFFICER',
+                'description' => 'Petugas Tamu dengan akses terbatas hanya untuk memutar musik, soundboard stasiun tanpa izin konfigurasi stasiun.'
             ],
         ];
 

@@ -8,9 +8,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Soundboard extends Model
 {
-    use SoftDeletes;
+    use SoftDeletes, \App\Tenancy\BelongsToStation;
 
     protected $fillable = [
+        'station_id',
         'name',
         'icon',
         'category',

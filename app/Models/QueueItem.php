@@ -7,7 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class QueueItem extends Model
 {
+    use \App\Tenancy\BelongsToStation;
+
     protected $fillable = [
+        'station_id',
         'queue_id',
         'song_id',
         'position',
