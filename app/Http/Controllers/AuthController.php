@@ -213,7 +213,17 @@ class AuthController extends Controller
      */
     public function showGeofenceVerify()
     {
-        return view('auth.geofence_verify');
+        $user = Auth::user();
+        $station = $user?->station;
+
+        if (!$station) {
+            return redirect()->route('welcome')->with('error', 'Stasiun tidak ditemukan untuk akun Anda.');
+        }
+
+        $graceMinutes = (int) $station->getSetting('geofence_grace_minutes', '60');
+        $graceMinutes = max(1, min(1440, $graceMinutes));
+
+        return view('auth.geofence_verify', compact('station', 'graceMinutes'));
     }
 
     /**
@@ -238,12 +248,99 @@ class AuthController extends Controller
         );
 
         if ($isInside) {
-            session(['geofence_verified' => true]);
+            session([
+                'geofence_verified' => true,
+                'geofence_outside_since' => null,
+            ]);
             $this->auditLogService->log('Geofence Verification', 'Verifikasi lokasi manual berhasil.');
-            return response()->json(['success' => true]);
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => true]);
+            }
+
+            return redirect()->route('dashboard')->with('success', 'Verifikasi geofence berhasil.');
         }
 
-        return response()->json(['success' => false, 'message' => 'Anda berada di luar radius stasiun.'], 403);
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => false, 'message' => 'Anda berada di luar radius stasiun.'], 403);
+        }
+
+        return redirect()->back()->with('error', 'Anda berada di luar radius stasiun. Silakan coba lagi dari area stasiun.');
+    }
+
+    /**
+     * Check real-time geofence status with 1-hour grace period before forced logout.
+     */
+    public function geofenceStatus(Request $request)
+    {
+        $request->validate([
+            'latitude' => 'required|numeric',
+            'longitude' => 'required|numeric',
+        ]);
+
+        $user = Auth::user();
+        if (!$user || $user->isOwner()) {
+            return response()->json([
+                'inside' => true,
+                'requires_logout' => false,
+                'remaining_seconds' => 3600,
+                'message' => 'Owner tidak terikat geofence.',
+            ]);
+        }
+
+        if (!$user->station) {
+            return response()->json([
+                'inside' => false,
+                'requires_logout' => true,
+                'remaining_seconds' => 0,
+                'message' => 'Stasiun tidak ditemukan. Sesi akan diakhiri.',
+            ], 403);
+        }
+
+        $isInside = $this->geofenceService->verifyLocation(
+            $user->station,
+            (float)$request->latitude,
+            (float)$request->longitude
+        );
+
+        $graceMinutes = (int) $user->station->getSetting('geofence_grace_minutes', '60');
+        $graceMinutes = max(1, min(1440, $graceMinutes));
+        $graceSeconds = $graceMinutes * 60;
+
+        if ($isInside) {
+            session([
+                'geofence_verified' => true,
+                'geofence_outside_since' => null,
+            ]);
+
+            return response()->json([
+                'inside' => true,
+                'requires_logout' => false,
+                'remaining_seconds' => $graceSeconds,
+                'message' => 'Anda berada dalam area stasiun.',
+            ]);
+        }
+
+        $outsideSince = session('geofence_outside_since');
+        $nowTs = now()->timestamp;
+
+        if (!$outsideSince) {
+            $outsideSince = $nowTs;
+            session(['geofence_outside_since' => $outsideSince]);
+        }
+
+        $elapsed = max(0, $nowTs - (int)$outsideSince);
+        $remaining = max(0, $graceSeconds - $elapsed);
+        $requiresLogout = $remaining <= 0;
+
+        return response()->json([
+            'inside' => false,
+            'requires_logout' => $requiresLogout,
+            'remaining_seconds' => $remaining,
+            'message' => $requiresLogout
+                ? "Waktu toleransi {$graceMinutes} menit di luar area stasiun telah habis. Sesi harus diakhiri."
+                : 'Anda berada di luar area stasiun. Harap kembali sebelum batas waktu toleransi habis.',
+        ], $requiresLogout ? 403 : 200);
     }
 
     /**

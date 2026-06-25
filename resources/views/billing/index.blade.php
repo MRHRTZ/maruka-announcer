@@ -3,6 +3,42 @@
 @section('content')
 <div class="h-full overflow-y-auto p-4 md:p-8 space-y-6">
 
+    @if (session('license_redirect_required'))
+        <div id="license-redirect-modal" class="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm">
+            <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-amber-500/30">
+                <div class="flex items-start gap-4 mb-6">
+                    <div class="w-12 h-12 rounded-2xl flex items-center justify-center bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0">
+                        <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-xl font-extrabold text-white leading-tight">Lisensi Stasiun Tidak Aktif</h3>
+                        <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+                            {{ session('license_redirect_message', 'Lisensi stasiun Anda nonaktif atau kedaluwarsa. Anda diarahkan ke halaman Billing.') }}
+                        </p>
+                    </div>
+                </div>
+                <button id="license-redirect-confirm" class="w-full px-4 py-3 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-sm font-bold transition shadow-lg shadow-amber-500/10">
+                    Mengerti, lanjut ke Billing
+                </button>
+            </div>
+        </div>
+
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const modal = document.getElementById('license-redirect-modal');
+                const confirmBtn = document.getElementById('license-redirect-confirm');
+                if (!modal || !confirmBtn) return;
+
+                document.body.classList.add('overflow-hidden');
+
+                confirmBtn.addEventListener('click', function () {
+                    modal.classList.add('hidden');
+                    document.body.classList.remove('overflow-hidden');
+                });
+            });
+        </script>
+    @endif
+
     <!-- Header & Info -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

@@ -59,11 +59,11 @@
                             <span class="block text-[10px] text-slate-500 font-bold uppercase">Koordinat Geofence</span>
                             <div class="flex justify-between text-xs text-slate-300">
                                 <span>Pusat:</span>
-                                <span class="font-semibold">{{ $station->latitude }}, {{ $station->longitude }}</span>
+                                <span class="font-semibold">{{ $station->location?->latitude ?? '-' }}, {{ $station->location?->longitude ?? '-' }}</span>
                             </div>
                             <div class="flex justify-between text-xs text-slate-300">
                                 <span>Radius Kerja:</span>
-                                <span class="font-semibold">{{ $station->radius_meters }} Meter</span>
+                                <span class="font-semibold">{{ $station->location?->radius_meter ?? '-' }} Meter</span>
                             </div>
                         </div>
                     </div>
@@ -72,8 +72,9 @@
                 <div class="mt-8">
                     <form action="{{ route('logout') }}" method="POST">
                         @csrf
-                        <button type="submit" class="text-xs text-slate-400 hover:text-rose-400 transition-all">
-                            <i class="fa-solid fa-arrow-right-from-bracket mr-2"></i>Keluar / Log Out
+                        <button type="submit" class="w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs font-bold text-slate-300 hover:text-rose-300 hover:border-rose-500/40 hover:bg-rose-950/20 transition-all">
+                            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                            <span>Keluar / Log Out</span>
                         </button>
                     </form>
                 </div>
@@ -81,6 +82,33 @@
 
             <!-- Right Map & Verify Form Block -->
             <div class="w-full md:w-7/12 space-y-4">
+                @if(request()->boolean('expired'))
+                    <div class="p-4 bg-rose-950/40 border border-rose-500/30 text-rose-200 rounded-xl text-xs animate__animated animate__fadeIn">
+                        <div class="flex items-start gap-3">
+                            <i class="fa-solid fa-hourglass-end text-rose-400 text-base mt-0.5"></i>
+                            <div>
+                                <p class="font-extrabold text-rose-300">Waktu Verifikasi Telah Habis</p>
+                                <p class="mt-1 leading-relaxed">
+                                    Sesi operasional Anda telah mencapai batas waktu toleransi. Silakan lakukan verifikasi lokasi sekarang untuk melanjutkan, atau keluar jika sudah tidak berada di area stasiun.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
+                <div class="p-4 bg-blue-950/40 border border-blue-500/30 text-blue-200 rounded-xl text-xs animate__animated animate__fadeIn">
+                    <div class="flex items-start gap-3">
+                        <i class="fa-solid fa-circle-info text-blue-400 text-base mt-0.5"></i>
+                        <div>
+                            <p class="font-extrabold text-blue-300">Verifikasi Lokasi Dibutuhkan</p>
+                            <p class="mt-1 leading-relaxed">
+                                Untuk melanjutkan operasional, aktifkan izin GPS lalu lakukan verifikasi lokasi. Jika lokasi tidak dapat diverifikasi, sesi akan berakhir otomatis dalam
+                                <span class="font-bold">{{ $graceMinutes }} menit</span>.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
                 @if (session('error'))
                     <div class="p-4 bg-rose-950/50 border border-rose-500/30 text-rose-300 rounded-xl flex items-center gap-3 text-xs animate__animated animate__fadeIn">
                         <i class="fa-solid fa-circle-xmark text-rose-400 text-lg"></i>
@@ -117,9 +145,9 @@
     </div>
 
     <script>
-        const stationLat = {{ $station->latitude }};
-        const stationLng = {{ $station->longitude }};
-        const stationRadius = {{ $station->radius_meters }};
+        const stationLat = @json((float) ($station->location?->latitude ?? 0));
+        const stationLng = @json((float) ($station->location?->longitude ?? 0));
+        const stationRadius = @json((int) ($station->location?->radius_meter ?? 500));
         
         let map;
         let stationCircle;

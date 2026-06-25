@@ -36,6 +36,7 @@ class StationService
             $station->setSetting('safe_mode', '1');
             $station->setSetting('station_theme', 'emerald');
             $station->setSetting('announcer_voice', 'female');
+            $station->setSetting('geofence_grace_minutes', (string) ($data['geofence_grace_minutes'] ?? 60));
 
             // Automatically provision a GUEST_OFFICER account
             $guestRole = Role::where('name', 'GUEST_OFFICER')->first();

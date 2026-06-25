@@ -111,7 +111,8 @@
                                         'longitude' => $station->location ? $station->location->longitude : 0,
                                         'radius_meter' => $station->location ? $station->location->radius_meter : 200,
                                         'subscription_plan' => $station->subscription_plan,
-                                        'license_status' => $station->license_status
+                                        'license_status' => $station->license_status,
+                                        'geofence_grace_minutes' => (int) ($station->settings->firstWhere('key', 'geofence_grace_minutes')->value ?? 60)
                                     ]) }})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-bold text-[10px] transition-all">
                                         <i class="fa-solid fa-pen-to-square"></i> Edit
                                     </button>
@@ -226,7 +227,7 @@
             </div>
 
             <!-- Licensing Plans -->
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Paket Plan</label>
                     <select id="form-plan" name="subscription_plan" class="w-full bg-slate-950 border border-slate-850 rounded-xl py-2 px-3 text-xs outline-none text-slate-300">
@@ -244,6 +245,11 @@
                         <option value="SUSPENDED">SUSPENDED (Ditangguhkan)</option>
                         <option value="INACTIVE">INACTIVE (Non-aktif)</option>
                     </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Sesi Logout Geofence (Menit)</label>
+                    <input type="number" id="form-geofence-grace" name="geofence_grace_minutes" required min="1" max="1440" value="60" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2 px-3 text-xs outline-none text-slate-200">
+                    <span class="text-[10px] text-slate-500 mt-1 block">Durasi toleransi user saat keluar area sebelum auto logout.</span>
                 </div>
             </div>
 
@@ -388,6 +394,7 @@
         document.getElementById('form-radius').value = '200';
         document.getElementById('form-plan').value = 'MONTHLY';
         document.getElementById('form-status').value = 'ACTIVE';
+        document.getElementById('form-geofence-grace').value = '60';
 
         document.getElementById('station-modal').classList.remove('hidden');
         setTimeout(() => initModalMap(-6.1754, 106.8272, 200), 100);
@@ -407,6 +414,7 @@
         document.getElementById('form-radius').value = station.radius_meter;
         document.getElementById('form-plan').value = station.subscription_plan;
         document.getElementById('form-status').value = station.license_status;
+        document.getElementById('form-geofence-grace').value = station.geofence_grace_minutes || 60;
 
         document.getElementById('station-modal').classList.remove('hidden');
         setTimeout(() => initModalMap(parseFloat(station.latitude), parseFloat(station.longitude), parseInt(station.radius_meter)), 100);

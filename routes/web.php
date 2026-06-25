@@ -40,6 +40,7 @@ Route::middleware(['auth'])->group(function () {
     // Geofence manual check screen
     Route::get('/geofence/verify', [AuthController::class, 'showGeofenceVerify'])->name('geofence.verify');
     Route::post('/geofence/verify', [AuthController::class, 'postGeofenceVerify']);
+    Route::post('/geofence/status', [AuthController::class, 'geofenceStatus'])->name('geofence.status');
 
     // Billing access (bypasses license suspension check in TenantScopeMiddleware)
     Route::get('/billing', [BillingController::class, 'index'])->name('billing.index');
@@ -96,7 +97,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/announcer', [AnnouncerController::class, 'index'])->name('announcer.index');
         
         // Modifying soundboard / playlists / settings requires roles: OWNER, ADMIN, USER
-        Route::middleware(['role:OWNER,ADMIN,USER'])->group(function () {
+        Route::middleware(['role:OWNER,ADMIN,USER,GUEST_OFFICER'])->group(function () {
             Route::post('/announcer/upload', [AnnouncerController::class, 'upload'])->name('announcer.upload');
             Route::post('/announcer/{id}/restore', [AnnouncerController::class, 'restore'])->name('announcer.restore');
             Route::post('/settings/update', [SettingsController::class, 'update'])->name('settings.update');

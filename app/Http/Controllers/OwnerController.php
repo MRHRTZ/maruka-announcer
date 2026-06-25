@@ -73,7 +73,7 @@ class OwnerController extends Controller
      */
     public function stations(Request $request)
     {
-        $query = Station::withTrashed()->with(['location', 'users']);
+        $query = Station::withTrashed()->with(['location', 'users', 'settings']);
 
         if ($request->filled('show') && $request->show === 'trashed') {
             $query->onlyTrashed();
@@ -97,9 +97,11 @@ class OwnerController extends Controller
             'radius_meter' => 'required|integer|min:50',
             'subscription_plan' => 'required|string',
             'license_status' => 'required|string|in:ACTIVE,EXPIRED,SUSPENDED,INACTIVE',
+            'geofence_grace_minutes' => 'required|integer|min:1|max:1440',
         ]);
 
-        $this->stationService->createStation($request->all());
+        $station = $this->stationService->createStation($request->all());
+        $station->setSetting('geofence_grace_minutes', (string) $request->integer('geofence_grace_minutes'));
         $this->auditLogService->log('Station Create', "Membuat stasiun baru {$request->name}.");
 
         return redirect()->route('owner.stations')->with('success', 'Stasiun berhasil ditambahkan.');
@@ -119,9 +121,11 @@ class OwnerController extends Controller
             'radius_meter' => 'required|integer|min:50',
             'subscription_plan' => 'required|string',
             'license_status' => 'required|string|in:ACTIVE,EXPIRED,SUSPENDED,INACTIVE',
+            'geofence_grace_minutes' => 'required|integer|min:1|max:1440',
         ]);
 
         $this->stationService->updateStation($station, $request->all());
+        $station->setSetting('geofence_grace_minutes', (string) $request->integer('geofence_grace_minutes'));
         $this->auditLogService->log('Station Update', "Memperbarui stasiun {$station->name}.", $station->id);
 
         return redirect()->route('owner.stations')->with('success', 'Stasiun berhasil diperbarui.');

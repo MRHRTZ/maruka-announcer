@@ -185,7 +185,7 @@
                             <i class="fa-solid fa-users text-lg"></i> User Management
                         </a>
                     @endif
-                    @if(Auth::user() && !Auth::user()->isOwner())
+                    @if(Auth::user() && Auth::user()->isAdmin())
                     <a href="{{ route('billing.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('billing.*') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
                         <i class="fa-solid fa-credit-card text-lg"></i> Billing & Lisensi
                     </a>
@@ -234,6 +234,7 @@
                     @php
                         $activeStation = app(\App\Tenancy\TenantManager::class)->getTenant();
                     @endphp
+                    <span id="geofence-countdown-badge" class="hidden items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/10 border border-rose-500/30 text-rose-300"></span>
                     <span class="text-xs font-semibold text-slate-400 hidden sm:inline flex items-center gap-2">
                         <i class="fa-solid fa-network-wired text-blue-500"></i> 
                         <span id="header-station-name">{{ $activeStation ? $activeStation->name : 'Maruka Central Platform' }}</span>
@@ -293,6 +294,25 @@
         </div>
     </div>
 
+    <!-- GLOBAL GEOFENCE STATUS MODAL -->
+    <div id="global-geofence-modal" class="fixed inset-0 z-[62] hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate__animated animate__fadeIn">
+        <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn border border-rose-500/30">
+            <div class="flex items-start gap-4 mb-6">
+                <div class="w-12 h-12 rounded-2xl flex items-center justify-center bg-rose-950/40 border border-rose-900/50 text-rose-400 shrink-0">
+                    <i class="fa-solid fa-location-crosshairs text-lg"></i>
+                </div>
+                <div class="min-w-0">
+                    <h3 id="global-geofence-title" class="text-xl font-extrabold text-white leading-tight">Anda di luar area stasiun</h3>
+                    <p id="global-geofence-message" class="text-sm text-slate-300 mt-2 leading-relaxed">Anda masih memiliki waktu toleransi sebelum sistem mengakhiri sesi.</p>
+                </div>
+            </div>
+            <div id="global-geofence-countdown" class="mb-5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300 font-semibold"></div>
+            <button id="global-geofence-ok" class="w-full px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-rose-500/10">
+                Oke
+            </button>
+        </div>
+    </div>
+
     <!-- HIDDEN YOUTUBE IFRAME PLAYER FOR AUDIO API BRIDGING -->
     <div id="yt-player-container" class="absolute -top-96 -left-96 w-10 h-10 opacity-0 pointer-events-none overflow-hidden">
         <div id="hidden-youtube-player"></div>
@@ -300,11 +320,25 @@
 
     <!-- Global Javascript Variables and Iframe API Loader -->
     <script>
+        @php
+            $geofenceGraceMinutes = 60;
+            if (Auth::check() && Auth::user() && !Auth::user()->isOwner()) {
+                $tenant = app(\App\Tenancy\TenantManager::class)->getTenant() ?: Auth::user()->station;
+                if ($tenant) {
+                    $geofenceGraceMinutes = (int) $tenant->getSetting('geofence_grace_minutes', '60');
+                    $geofenceGraceMinutes = max(1, min(1440, $geofenceGraceMinutes));
+                }
+            }
+        @endphp
+
         // Store user role and state on window
         window.Maruka = {
             userId: {{ Auth::id() ?? 0 }},
             role: "{{ Auth::user() && Auth::user()->role ? Auth::user()->role->name : 'guest' }}",
             safeMode: {{ App\Models\Setting::getValue('safe_mode', '1') === '1' ? 'true' : 'false' }},
+            stationId: {{ $activeStation ? $activeStation->id : 0 }},
+            stationCode: "{{ $activeStation ? $activeStation->code : '' }}",
+            geofenceGraceMinutes: {{ $geofenceGraceMinutes }},
             activeAudio: null,
             audioQueue: [],
             currentQueueIndex: -1,

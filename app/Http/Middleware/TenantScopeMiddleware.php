@@ -42,7 +42,10 @@ class TenantScopeMiddleware
 
                         if (!$isBillingOrAuthRoute) {
                             if (strtolower($station->license_status) !== 'active') {
-                                return redirect()->route('billing.index')->with('error', 'Lisensi stasiun Anda nonaktif atau kedaluwarsa. Silakan lakukan pembayaran atau hubungi CS.');
+                                return redirect()->route('billing.index')
+                                    ->with('license_redirect_required', true)
+                                    ->with('license_redirect_message', 'Lisensi stasiun Anda nonaktif atau kedaluwarsa. Anda diarahkan ke halaman Billing untuk melanjutkan operasional.')
+                                    ->with('error', 'Lisensi stasiun Anda nonaktif atau kedaluwarsa. Silakan lakukan pembayaran atau hubungi CS.');
                             }
                         }
                     }
