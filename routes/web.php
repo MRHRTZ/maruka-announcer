@@ -63,6 +63,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/stations', [OwnerController::class, 'storeStation'])->name('stations.store');
         Route::put('/stations/{station}', [OwnerController::class, 'updateStation'])->name('stations.update');
         Route::post('/stations/{station}/toggle', [OwnerController::class, 'toggleStation'])->name('stations.toggle');
+        Route::delete('/stations/{station}', [OwnerController::class, 'destroyStation'])->name('stations.destroy');
+        Route::post('/stations/{station}/restore', [OwnerController::class, 'restoreStation'])->name('stations.restore')->withTrashed();
         
         // Users CRUD
         Route::get('/users', [OwnerController::class, 'users'])->name('users');
@@ -73,6 +75,9 @@ Route::middleware(['auth'])->group(function () {
         // Invoices
         Route::get('/invoices', [OwnerController::class, 'invoices'])->name('invoices');
         Route::post('/invoices/{invoice}/approve', [OwnerController::class, 'approveInvoice'])->name('invoices.approve');
+
+        // Audit Logs
+        Route::get('/audit-logs', [OwnerController::class, 'auditLogs'])->name('audit_logs');
         
         // Switch context to station
         Route::post('/select-station', [OwnerController::class, 'selectStation'])->name('select_station');

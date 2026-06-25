@@ -71,9 +71,15 @@ class OwnerController extends Controller
     /**
      * List all stations.
      */
-    public function stations()
+    public function stations(Request $request)
     {
-        $stations = Station::with(['location', 'users'])->paginate(10);
+        $query = Station::withTrashed()->with(['location', 'users']);
+
+        if ($request->filled('show') && $request->show === 'trashed') {
+            $query->onlyTrashed();
+        }
+
+        $stations = $query->paginate(10)->withQueryString();
         return view('owner.stations', compact('stations'));
     }
 
@@ -251,5 +257,53 @@ class OwnerController extends Controller
         $this->auditLogService->log('Invoice Approve', "Mengkonfirmasi pembayaran invoice {$invoice->invoice_number} secara manual.", $invoice->station_id);
 
         return back()->with('success', "Invoice {$invoice->invoice_number} berhasil dikonfirmasi lunas.");
+    }
+
+    /**
+     * Soft-delete a station and its associated users.
+     */
+    public function destroyStation(Station $station)
+    {
+        $stationName = $station->name;
+        $this->stationService->deleteStation($station);
+        $this->auditLogService->log('Station Archive', "Mengarsipkan stasiun {$stationName} (soft delete).");
+        return redirect()->route('owner.stations')->with('success', "Stasiun {$stationName} berhasil diarsipkan. Data masih tersimpan dan bisa dipulihkan.");
+    }
+
+    /**
+     * Restore a soft-deleted station.
+     */
+    public function restoreStation(Station $station)
+    {
+        $stationName = $station->name;
+        $this->stationService->restoreStation($station);
+        $this->auditLogService->log('Station Restore', "Memulihkan stasiun {$stationName} dari arsip.");
+        return redirect()->route('owner.stations')->with('success', "Stasiun {$stationName} berhasil dipulihkan.");
+    }
+
+    /**
+     * List and search audit logs across platforms.
+     */
+    public function auditLogs(Request $request)
+    {
+        $stations = Station::orderBy('name')->get();
+        $query = AuditLog::with(['user', 'station']);
+
+        // Check if there is an active tenant in the TenantManager context.
+        if (!session('selected_station_id') && $request->filled('station_id')) {
+            $query->where('station_id', $request->station_id);
+        }
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('action', 'like', "%{$search}%")
+                  ->orWhere('description', 'like', "%{$search}%");
+            });
+        }
+
+        $logs = $query->latest()->paginate(25)->withQueryString();
+
+        return view('owner.audit_logs', compact('logs', 'stations'));
     }
 }

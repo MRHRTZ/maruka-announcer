@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Station;
 use App\Models\StationLocation;
 use App\Models\User;
+use App\Models\Role;
 use Illuminate\Support\Facades\DB;
 
 class StationService
@@ -35,6 +36,19 @@ class StationService
             $station->setSetting('safe_mode', '1');
             $station->setSetting('station_theme', 'emerald');
             $station->setSetting('announcer_voice', 'female');
+
+            // Automatically provision a GUEST_OFFICER account
+            $guestRole = Role::where('name', 'GUEST_OFFICER')->first();
+            if ($guestRole) {
+                User::create([
+                    'role_id' => $guestRole->id,
+                    'station_id' => $station->id,
+                    'name' => 'Petugas Tamu ' . $station->name,
+                    'username' => 'guest_' . strtolower($station->code),
+                    'email' => 'guest_' . strtolower($station->code) . '@maruka.local',
+                    'password' => null, // Guest has no password
+                ]);
+            }
 
             return $station;
         });
@@ -84,4 +98,35 @@ class StationService
             $station->setSetting($key, $value);
         }
     }
+
+    /**
+     * Soft-delete a station and its associated users.
+     * Related data (playlists, settings, etc.) stays intact — it's scoped by station_id
+     * and won't appear in tenant-scoped queries once the station is trashed.
+     */
+    public function deleteStation(Station $station): void
+    {
+        DB::transaction(function () use ($station) {
+            // Soft-delete all users belonging to this station
+            $station->users()->delete();
+
+            // Soft-delete the station itself
+            $station->delete();
+        });
+    }
+
+    /**
+     * Restore a previously soft-deleted station and its associated users.
+     */
+    public function restoreStation(Station $station): void
+    {
+        DB::transaction(function () use ($station) {
+            // Restore the station
+            $station->restore();
+
+            // Restore all users that belonged to this station
+            User::onlyTrashed()->where('station_id', $station->id)->restore();
+        });
+    }
 }
+

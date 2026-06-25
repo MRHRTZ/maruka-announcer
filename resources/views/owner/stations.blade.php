@@ -6,14 +6,24 @@
 <div class="space-y-6">
 
     <!-- Header Actions -->
-    <div class="flex justify-between items-center bg-slate-900/40 p-5 rounded-2xl border border-slate-800">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-900/40 p-5 rounded-2xl border border-slate-800">
         <div>
-            <h2 class="text-lg font-bold text-slate-100">Kemitraan Stasiun Aktif</h2>
+            <h2 class="text-lg font-bold text-slate-100">Kemitraan Stasiun</h2>
             <p class="text-xs text-slate-450">Tambah, ubah data koordinat geofencing, atau kelola status lisensi stasiun kereta mitra.</p>
         </div>
-        <button onclick="openAddModal()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-blue-500/20 transition-all">
-            <i class="fa-solid fa-plus mr-1.5"></i> Tambah Stasiun
-        </button>
+        <div class="flex items-center gap-2">
+            <div class="flex bg-slate-800/50 rounded-xl p-0.5 border border-slate-700">
+                <a href="{{ route('owner.stations') }}" class="px-3 py-1.5 text-[10px] font-bold rounded-lg transition-all {{ !request('show') ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white' }}">
+                    <i class="fa-solid fa-list mr-1"></i>Semua
+                </a>
+                <a href="{{ route('owner.stations', ['show' => 'trashed']) }}" class="px-3 py-1.5 text-[10px] font-bold rounded-lg transition-all {{ request('show') === 'trashed' ? 'bg-rose-600 text-white shadow' : 'text-slate-400 hover:text-white' }}">
+                    <i class="fa-solid fa-box-archive mr-1"></i>Arsip
+                </a>
+            </div>
+            <button onclick="openAddModal()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-blue-500/20 transition-all">
+                <i class="fa-solid fa-plus mr-1.5"></i> Tambah Stasiun
+            </button>
+        </div>
     </div>
 
     <!-- Stations Table -->
@@ -33,50 +43,48 @@
                 </thead>
                 <tbody class="divide-y divide-slate-850">
                     @forelse ($stations as $station)
-                        <tr class="hover:bg-slate-900/10 text-slate-300">
+                        <tr class="{{ $station->trashed() ? 'opacity-50 bg-rose-950/5' : '' }} hover:bg-slate-900/10 text-slate-300">
                             <!-- Name / Address -->
                             <td class="p-4">
-                                <div class="font-bold text-slate-200 text-sm">{{ $station->name }}</div>
+                                <div class="font-bold text-slate-200 text-sm flex items-center gap-2">
+                                    {{ $station->name }}
+                                    @if ($station->trashed())
+                                        <span class="px-1.5 py-0.5 bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded text-[8px] font-bold uppercase">Diarsipkan</span>
+                                    @endif
+                                </div>
                                 <div class="text-[10px] text-slate-500 max-w-xs truncate" title="{{ $station->address }}">{{ $station->address ?: 'Tidak ada alamat terdaftar' }}</div>
                             </td>
                             <!-- Code -->
                             <td class="p-4 font-mono font-bold text-blue-400">{{ $station->code }}</td>
                             <!-- Location / Radius -->
                             <td class="p-4">
-                                @if ($station->location)
-                                    <div class="font-semibold text-slate-200">
-                                        {{ $station->location->latitude }}, {{ $station->location->longitude }}
-                                    </div>
-                                    <div class="text-[10px] text-slate-500">Radius: {{ $station->location->radius_meter }} Meter</div>
+                                @if($station->location)
+                                    <div class="font-mono text-[10px] text-slate-400">{{ number_format($station->location->latitude, 4) }}, {{ number_format($station->location->longitude, 4) }}</div>
+                                    <div class="text-[10px] text-slate-500">Radius: {{ $station->location->radius_meter }}m</div>
                                 @else
-                                    <span class="text-rose-500 italic">No Coordinates</span>
+                                    <span class="text-slate-600 text-[10px]">Belum diatur</span>
                                 @endif
                             </td>
-                            <!-- Plan -->
+                            <!-- Subscription Plan -->
                             <td class="p-4">
-                                <span class="px-2 py-0.5 bg-slate-800 rounded font-semibold text-slate-200 text-[10px]">
-                                    {{ $station->subscription_plan ?: 'FREE' }}
+                                <span class="px-2 py-0.5 rounded text-[9px] font-bold
+                                    {{ $station->subscription_plan === 'PERMANENT' ? 'bg-amber-500/10 border border-amber-500/30 text-amber-400' : 'bg-blue-500/10 border border-blue-500/30 text-blue-400' }}">
+                                    {{ $station->subscription_plan }}
                                 </span>
                             </td>
                             <!-- License Status -->
                             <td class="p-4">
-                                @if ($station->license_status === 'ACTIVE')
-                                    <span class="px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-lg font-bold text-[10px] uppercase">
-                                        Active
-                                    </span>
-                                @elseif ($station->license_status === 'EXPIRED')
-                                    <span class="px-2.5 py-1 bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-lg font-bold text-[10px] uppercase">
-                                        Expired
-                                    </span>
-                                @elseif ($station->license_status === 'SUSPENDED')
-                                    <span class="px-2.5 py-1 bg-amber-500/10 border border-amber-500/30 text-amber-400 rounded-lg font-bold text-[10px] uppercase">
-                                        Suspended
-                                    </span>
-                                @else
-                                    <span class="px-2.5 py-1 bg-slate-800 text-slate-400 rounded-lg font-bold text-[10px] uppercase">
-                                        Inactive
-                                    </span>
-                                @endif
+                                @php
+                                    $statusColors = [
+                                        'ACTIVE' => 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
+                                        'EXPIRED' => 'bg-rose-500/10 border-rose-500/30 text-rose-400',
+                                        'SUSPENDED' => 'bg-amber-500/10 border-amber-500/30 text-amber-400',
+                                        'INACTIVE' => 'bg-slate-500/10 border-slate-500/30 text-slate-400',
+                                    ];
+                                @endphp
+                                <span class="px-2 py-0.5 rounded border text-[9px] font-bold {{ $statusColors[$station->license_status] ?? $statusColors['INACTIVE'] }}">
+                                    {{ $station->license_status }}
+                                </span>
                             </td>
                             <!-- Operator Count -->
                             <td class="p-4 text-slate-400">
@@ -84,37 +92,64 @@
                             </td>
                             <!-- Actions -->
                             <td class="p-4 text-center space-x-2 whitespace-nowrap">
-                                <button onclick="openEditModal({{ json_encode([
-                                    'id' => $station->id,
-                                    'name' => $station->name,
-                                    'code' => $station->code,
-                                    'address' => $station->address,
-                                    'latitude' => $station->location ? $station->location->latitude : 0,
-                                    'longitude' => $station->location ? $station->location->longitude : 0,
-                                    'radius_meter' => $station->location ? $station->location->radius_meter : 200,
-                                    'subscription_plan' => $station->subscription_plan,
-                                    'license_status' => $station->license_status
-                                ]) }})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-bold text-[10px] transition-all">
-                                    <i class="fa-solid fa-pen-to-square"></i> Edit
-                                </button>
-                                
-                                <form action="{{ route('owner.stations.toggle', $station) }}" method="POST" class="inline">
-                                    @csrf
-                                    @if ($station->license_status === 'ACTIVE')
-                                        <button type="submit" class="px-2.5 py-1 bg-rose-950/40 hover:bg-rose-950/60 border border-rose-900/50 text-rose-400 rounded-lg font-bold text-[10px] transition-all">
-                                            <i class="fa-solid fa-ban"></i> Suspend
-                                        </button>
-                                    @else
+                                @if ($station->trashed())
+                                    {{-- Restore button for trashed stations --}}
+                                    <form action="{{ route('owner.stations.restore', $station) }}" method="POST" class="inline" onsubmit="return confirm('Pulihkan stasiun {{ $station->name }} beserta seluruh datanya?')">
+                                        @csrf
                                         <button type="submit" class="px-2.5 py-1 bg-emerald-950/40 hover:bg-emerald-950/60 border border-emerald-900/50 text-emerald-400 rounded-lg font-bold text-[10px] transition-all">
-                                            <i class="fa-solid fa-circle-check"></i> Aktifkan
+                                            <i class="fa-solid fa-rotate-left"></i> Pulihkan
                                         </button>
-                                    @endif
-                                </form>
+                                    </form>
+                                @else
+                                    {{-- Edit --}}
+                                    <button onclick="openEditModal({{ json_encode([
+                                        'id' => $station->id,
+                                        'name' => $station->name,
+                                        'code' => $station->code,
+                                        'address' => $station->address,
+                                        'latitude' => $station->location ? $station->location->latitude : 0,
+                                        'longitude' => $station->location ? $station->location->longitude : 0,
+                                        'radius_meter' => $station->location ? $station->location->radius_meter : 200,
+                                        'subscription_plan' => $station->subscription_plan,
+                                        'license_status' => $station->license_status
+                                    ]) }})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-bold text-[10px] transition-all">
+                                        <i class="fa-solid fa-pen-to-square"></i> Edit
+                                    </button>
+                                    
+                                    {{-- Toggle Activate/Suspend --}}
+                                    <form action="{{ route('owner.stations.toggle', $station) }}" method="POST" class="inline">
+                                        @csrf
+                                        @if ($station->license_status === 'ACTIVE')
+                                            <button type="submit" class="px-2.5 py-1 bg-amber-950/40 hover:bg-amber-950/60 border border-amber-900/50 text-amber-400 rounded-lg font-bold text-[10px] transition-all">
+                                                <i class="fa-solid fa-ban"></i> Suspend
+                                            </button>
+                                        @else
+                                            <button type="submit" class="px-2.5 py-1 bg-emerald-950/40 hover:bg-emerald-950/60 border border-emerald-900/50 text-emerald-400 rounded-lg font-bold text-[10px] transition-all">
+                                                <i class="fa-solid fa-circle-check"></i> Aktifkan
+                                            </button>
+                                        @endif
+                                    </form>
+
+                                    {{-- Archive (Soft Delete) --}}
+                                    <form action="{{ route('owner.stations.destroy', $station) }}" method="POST" class="inline" onsubmit="return confirm('Arsipkan stasiun {{ $station->name }}? Stasiun dan semua user terkait akan dinonaktifkan, namun data tetap tersimpan dan bisa dipulihkan.')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="px-2.5 py-1 bg-rose-950/40 hover:bg-rose-950/60 border border-rose-900/50 text-rose-400 rounded-lg font-bold text-[10px] transition-all">
+                                            <i class="fa-solid fa-box-archive"></i> Arsipkan
+                                        </button>
+                                    </form>
+                                @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="p-8 text-center text-slate-500">Belum ada stasiun terdaftar.</td>
+                            <td colspan="7" class="p-8 text-center text-slate-500">
+                                @if (request('show') === 'trashed')
+                                    Tidak ada stasiun yang diarsipkan.
+                                @else
+                                    Belum ada stasiun terdaftar.
+                                @endif
+                            </td>
                         </tr>
                     @endforelse
                 </tbody>

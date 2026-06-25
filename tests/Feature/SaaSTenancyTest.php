@@ -135,4 +135,68 @@ class SaaSTenancyTest extends TestCase
         $response->assertStatus(302);
         $response->assertRedirect('/billing');
     }
+
+    /**
+     * Test that creating a station automatically provisions a guest officer account,
+     * and soft-deleting it marks the station and users as trashed.
+     * Restoring the station brings everything back.
+     */
+    public function test_station_lifecycle_guest_officer_provisioning_and_deletion(): void
+    {
+        $stationService = app(\App\Services\StationService::class);
+
+        // 1. Create a station
+        $station = $stationService->createStation([
+            'name' => 'Malang Kota Baru',
+            'code' => 'ML',
+            'address' => 'Malang, Jawa Timur',
+            'latitude' => -7.9782,
+            'longitude' => 112.6378,
+            'radius_meter' => 300,
+            'subscription_plan' => 'MONTHLY',
+            'license_status' => 'ACTIVE',
+        ]);
+
+        // Assert station exists
+        $this->assertDatabaseHas('stations', ['id' => $station->id, 'name' => 'Malang Kota Baru']);
+
+        // Assert location is created
+        $this->assertDatabaseHas('station_locations', ['station_id' => $station->id, 'latitude' => -7.9782]);
+
+        // Assert guest officer is automatically created
+        $this->assertDatabaseHas('users', [
+            'station_id' => $station->id,
+            'username' => 'guest_ml',
+            'role_id' => $this->guestRole->id
+        ]);
+
+        // 2. Soft-delete the station
+        $stationService->deleteStation($station);
+
+        // Assert station is soft-deleted (record exists but deleted_at is set)
+        $this->assertSoftDeleted('stations', ['id' => $station->id]);
+
+        // Assert location is NOT deleted (stays intact, scoped by station_id)
+        $this->assertDatabaseHas('station_locations', ['station_id' => $station->id]);
+
+        // Assert guest officer is soft-deleted
+        $this->assertSoftDeleted('users', [
+            'station_id' => $station->id,
+            'username' => 'guest_ml'
+        ]);
+
+        // 3. Restore the station
+        $stationService->restoreStation($station);
+
+        // Assert station is restored (deleted_at is null)
+        $this->assertDatabaseHas('stations', ['id' => $station->id, 'deleted_at' => null]);
+
+        // Assert guest officer is restored
+        $this->assertDatabaseHas('users', [
+            'station_id' => $station->id,
+            'username' => 'guest_ml',
+            'deleted_at' => null
+        ]);
+    }
 }
+

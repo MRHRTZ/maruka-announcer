@@ -270,7 +270,7 @@
                                     <select id="guest-station-select" name="station_id" required class="w-full bg-slate-950/80 border border-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-xl py-2.5 pl-11 pr-4 text-xs outline-none text-slate-100 transition-all appearance-none cursor-pointer">
                                         <option value="" disabled selected>Pilih stasiun...</option>
                                         @foreach($stations as $station)
-                                            <option value="{{ $station->id }}" data-lat="{{ $station->latitude }}" data-lng="{{ $station->longitude }}" data-radius="{{ $station->radius_meter }}">
+                                            <option value="{{ $station->id }}" data-lat="{{ $station->location->latitude ?? '' }}" data-lng="{{ $station->location->longitude ?? '' }}" data-radius="{{ $station->location->radius_meter ?? 200 }}">
                                                 {{ $station->name }} ({{ $station->code }})
                                             </option>
                                         @endforeach
@@ -738,6 +738,13 @@
             const stationLat = parseFloat(selectedOption.getAttribute('data-lat'));
             const stationLng = parseFloat(selectedOption.getAttribute('data-lng'));
             const stationRadius = parseInt(selectedOption.getAttribute('data-radius')) || 200;
+
+            if (isNaN(stationLat) || isNaN(stationLng)) {
+                text.textContent = 'Koordinat stasiun ini belum diatur. Hubungi administrator stasiun.';
+                submitBtn.disabled = true;
+                submitBtn.className = 'w-full bg-slate-800 cursor-not-allowed text-slate-400 font-bold py-2.5 rounded-xl text-sm transition-all flex items-center justify-center gap-2';
+                return;
+            }
 
             if (currentLat === null || currentLng === null) {
                 text.textContent = 'GPS Anda belum terdeteksi. Silakan klik tombol "Deteksi Ulang GPS" di bawah.';

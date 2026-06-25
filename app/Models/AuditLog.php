@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AuditLog extends Model
 {
+    use \App\Tenancy\BelongsToStation;
+
     protected $fillable = [
         'station_id',
         'user_id',

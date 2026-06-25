@@ -153,6 +153,12 @@
                         <a href="{{ route('owner.invoices') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.invoices') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
                             <i class="fa-solid fa-file-invoice-dollar text-lg"></i> Tagihan & Lisensi
                         </a>
+                        <a href="{{ route('owner.audit_logs') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.audit_logs') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-clock-rotate-left text-lg"></i> Log Audit Global
+                        </a>
+                        <a href="{{ route('bugs.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('bugs.index') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-triangle-exclamation text-lg"></i> Laporan Bug
+                        </a>
                         <div class="h-px bg-slate-800 my-2"></div>
                     @endif
 

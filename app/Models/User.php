@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
 
     protected $fillable = [
         'role_id',
@@ -102,24 +103,31 @@ class User extends Authenticatable
         if ($this->isOwner()) {
             return true; // Owner has all permissions
         }
-        
+
         $rolesArray = is_array($roles) ? array_map('strtolower', $roles) : [strtolower($roles)];
         $userRole = strtolower($this->role->name ?? '');
 
-        // Role hierarchy
-        if (in_array('guest_officer', $rolesArray)) {
-            return in_array($userRole, ['guest_officer', 'user', 'admin', 'owner']);
-        }
-        if (in_array('user', $rolesArray)) {
-            return in_array($userRole, ['user', 'admin', 'owner']);
-        }
-        if (in_array('admin', $rolesArray)) {
-            return in_array($userRole, ['admin', 'owner']);
-        }
-        if (in_array('owner', $rolesArray)) {
-            return $userRole === 'owner';
+        // Define role hierarchy from lowest to highest privilege
+        $hierarchy = ['guest_officer', 'user', 'admin', 'owner'];
+
+        // Find the minimum required level from the allowed roles list
+        $minRequiredLevel = PHP_INT_MAX;
+        foreach ($rolesArray as $r) {
+            $level = array_search($r, $hierarchy);
+            if ($level !== false && $level < $minRequiredLevel) {
+                $minRequiredLevel = $level;
+            }
         }
 
+        // Find the user's level
+        $userLevel = array_search($userRole, $hierarchy);
+
+        // If user role is in the hierarchy, allow if their level >= minimum required
+        if ($userLevel !== false && $minRequiredLevel !== PHP_INT_MAX) {
+            return $userLevel >= $minRequiredLevel;
+        }
+
+        // Fallback: direct match
         return in_array($userRole, $rolesArray);
     }
 }

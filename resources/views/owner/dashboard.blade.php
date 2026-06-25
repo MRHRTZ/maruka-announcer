@@ -160,7 +160,7 @@
                                 <td class="py-2.5 font-semibold text-slate-200">{{ $log->user ? $log->user->username : 'System' }}</td>
                                 <td class="py-2.5 font-bold text-blue-400">{{ $log->station ? $log->station->code : 'Global' }}</td>
                                 <td class="py-2.5 font-bold text-slate-200">{{ $log->action }}</td>
-                                <td class="py-2.5 text-slate-400 max-w-[200px] truncate" title="{{ $log->details }}">{{ $log->details }}</td>
+                                <td class="py-2.5 text-slate-400 max-w-[200px] truncate" title="{{ $log->description }}">{{ $log->description }}</td>
                             </tr>
                         @empty
                             <tr>
