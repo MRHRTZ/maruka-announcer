@@ -205,6 +205,14 @@ class AuthController extends Controller
         // Log action
         $this->auditLogService->log('Station Registration', "Mendaftarkan stasiun {$station->name} dan admin {$adminUser->username}.", $station->id);
 
+        // Send notification email to the owner
+        try {
+            $ownerEmail = \App\Models\Setting::getValue('owner_email', 'owner@maruka.test');
+            \Illuminate\Support\Facades\Mail::to($ownerEmail)->queue(new \App\Mail\NewStationRegistrationMail($station, $adminUser));
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to send new station registration email: ' . $e->getMessage());
+        }
+
         // Auto login
         Auth::login($adminUser);
         session(['geofence_verified' => true]);
@@ -374,6 +382,7 @@ class AuthController extends Controller
     public function handleGoogleCallback()
     {
         try {
+            /** @var \Laravel\Socialite\Two\User $googleUser */
             $googleUser = Socialite::driver('google')->user();
         } catch (\Exception $e) {
             return redirect()->route('welcome')->with('error', 'Gagal masuk menggunakan Google: ' . $e->getMessage());

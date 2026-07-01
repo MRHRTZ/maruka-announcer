@@ -124,6 +124,7 @@ class SettingsService
                 'Silakan transfer ke rekening yang tersedia dan konfirmasi pembayaran melalui WhatsApp admin.'
             ),
             'bankAccounts' => $this->getBankAccounts(),
+            'ownerEmail' => Setting::getValue('owner_email', 'owner@maruka.test'),
         ];
     }
 
@@ -139,6 +140,7 @@ class SettingsService
             'subscription_price_yearly',
             'subscription_price_permanent',
             'admin_whatsapp_number',
+            'owner_email',
             'invoice_due_days',
             'payment_note',
             'bank_1_name',

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Pendaftaran Stasiun Baru</title>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            background-color: #0f172a;
+            color: #cbd5e1;
+            margin: 0;
+            padding: 0;
+            -webkit-text-size-adjust: none;
+            -ms-text-size-adjust: none;
+        }
+        .container {
+            max-width: 600px;
+            margin: 40px auto;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        }
+        .header {
+            background: linear-gradient(135deg, #1e40af 0%, #0891b2 100%);
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 {
+            color: #ffffff;
+            margin: 0;
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.025em;
+        }
+        .header p {
+            color: #93c5fd;
+            margin: 5px 0 0 0;
+            font-size: 14px;
+        }
+        .content {
+            padding: 30px;
+        }
+        .content h2 {
+            color: #f1f5f9;
+            font-size: 18px;
+            font-weight: 700;
+            margin-top: 0;
+        }
+        .detail-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            background: #0f172a;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .detail-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #1e293b;
+            font-size: 14px;
+        }
+        .detail-table td.label {
+            font-weight: 700;
+            color: #94a3b8;
+            width: 35%;
+        }
+        .detail-table td.value {
+            color: #f1f5f9;
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            font-size: 11px;
+            font-weight: 700;
+            border-radius: 9999px;
+            text-transform: uppercase;
+        }
+        .badge-inactive {
+            background-color: #854d0e;
+            color: #fef08a;
+        }
+        .btn-container {
+            text-align: center;
+            margin-top: 30px;
+        }
+        .btn {
+            display: inline-block;
+            background: #2563eb;
+            color: #ffffff !important;
+            padding: 12px 24px;
+            font-weight: 700;
+            font-size: 14px;
+            text-decoration: none;
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+        .btn:hover {
+            background: #1d4ed8;
+        }
+        .footer {
+            background: #0f172a;
+            padding: 20px;
+            text-align: center;
+            border-top: 1px solid #1e293b;
+            font-size: 12px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>MARUKA ANNOUNCER</h1>
+            <p>Sistem Manajemen Operasi Stasiun Kereta</p>
+        </div>
+        <div class="content">
+            <h2>Permintaan Pendaftaran Stasiun Baru</h2>
+            <p>Halo Owner,</p>
+            <p>Sebuah stasiun baru telah didaftarkan dan memerlukan verifikasi serta persetujuan lisensi Anda.</p>
+
+            <table class="detail-table">
+                <tr>
+                    <td class="label">Nama Stasiun</td>
+                    <td class="value">{{ $station->name }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Kode Stasiun</td>
+                    <td class="value"><code>{{ $station->code }}</code></td>
+                </tr>
+                <tr>
+                    <td class="label">Paket Subscription</td>
+                    <td class="value">{{ $station->subscription_plan }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Status Awal</td>
+                    <td class="value">
+                        <span class="badge badge-inactive">{{ $station->license_status }}</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="label">Nama Admin</td>
+                    <td class="value">{{ $adminUser->name }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Username Admin</td>
+                    <td class="value"><code>{{ $adminUser->username }}</code></td>
+                </tr>
+                <tr>
+                    <td class="label">Email Admin</td>
+                    <td class="value">{{ $adminUser->email }}</td>
+                </tr>
+            </table>
+
+            <p>Silakan masuk ke Dashboard Owner untuk menyetujui stasiun ini dan memproses tagihan invoice.</p>
+
+            <div class="btn-container">
+                <a href="{{ url('/settings') }}" class="btn">Buka Dashboard Owner</a>
+            </div>
+        </div>
+        <div class="footer">
+            &copy; {{ date('Y') }} Maruka Announcer. All rights reserved.
+        </div>
+    </div>
+</body>
+</html>
