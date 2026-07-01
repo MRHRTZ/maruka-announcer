@@ -94,7 +94,7 @@
                             <td class="p-4 text-center space-x-2 whitespace-nowrap">
                                 @if ($station->trashed())
                                     {{-- Restore button for trashed stations --}}
-                                    <form action="{{ route('owner.stations.restore', $station) }}" method="POST" class="inline" onsubmit="return confirm('Pulihkan stasiun {{ $station->name }} beserta seluruh datanya?')">
+                                    <form action="{{ route('owner.stations.restore', $station) }}" method="POST" class="inline" onsubmit="return window.confirmSubmit(this, 'Pulihkan Stasiun', 'Pulihkan stasiun {{ $station->name }} beserta seluruh datanya?', 'primary')">
                                         @csrf
                                         <button type="submit" class="px-2.5 py-1 bg-emerald-950/40 hover:bg-emerald-950/60 border border-emerald-900/50 text-emerald-400 rounded-lg font-bold text-[10px] transition-all">
                                             <i class="fa-solid fa-rotate-left"></i> Pulihkan
@@ -132,7 +132,7 @@
                                     </form>
 
                                     {{-- Archive (Soft Delete) --}}
-                                    <form action="{{ route('owner.stations.destroy', $station) }}" method="POST" class="inline" onsubmit="return confirm('Arsipkan stasiun {{ $station->name }}? Stasiun dan semua user terkait akan dinonaktifkan, namun data tetap tersimpan dan bisa dipulihkan.')">
+                                    <form action="{{ route('owner.stations.destroy', $station) }}" method="POST" class="inline" onsubmit="return window.confirmSubmit(this, 'Arsipkan Stasiun', 'Arsipkan stasiun {{ $station->name }}? Stasiun dan semua user terkait akan dinonaktifkan, namun data tetap tersimpan dan bisa dipulihkan.', 'danger')">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="px-2.5 py-1 bg-rose-950/40 hover:bg-rose-950/60 border border-rose-900/50 text-rose-400 rounded-lg font-bold text-[10px] transition-all">

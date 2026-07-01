@@ -11,6 +11,7 @@ use App\Models\AuditLog;
 use App\Services\StationService;
 use App\Services\InvoiceService;
 use App\Services\AuditLogService;
+use App\Services\SettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -19,15 +20,18 @@ class OwnerController extends Controller
     protected StationService $stationService;
     protected InvoiceService $invoiceService;
     protected AuditLogService $auditLogService;
+    protected SettingsService $settingsService;
 
     public function __construct(
         StationService $stationService,
         InvoiceService $invoiceService,
-        AuditLogService $auditLogService
+        AuditLogService $auditLogService,
+        SettingsService $settingsService
     ) {
         $this->stationService = $stationService;
         $this->invoiceService = $invoiceService;
         $this->auditLogService = $auditLogService;
+        $this->settingsService = $settingsService;
     }
 
     /**
@@ -66,6 +70,46 @@ class OwnerController extends Controller
             'totalRevenue', 'pendingRevenue', 'openBugs', 'auditLogsCount',
             'stationsForMap', 'recentLogs'
         ));
+    }
+
+    /**
+     * Show owner platform settings.
+     */
+    public function settings()
+    {
+        $billingSettings = $this->settingsService->getOwnerBillingSettings();
+
+        return view('owner.settings', $billingSettings);
+    }
+
+    /**
+     * Update owner platform settings.
+     */
+    public function updateSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'subscription_price_monthly' => 'required|numeric|min:0',
+            'subscription_price_quarterly' => 'required|numeric|min:0',
+            'subscription_price_half_year' => 'required|numeric|min:0',
+            'subscription_price_yearly' => 'required|numeric|min:0',
+            'subscription_price_permanent' => 'required|numeric|min:0',
+            'admin_whatsapp_number' => 'required|string|max:20',
+            'invoice_due_days' => 'required|integer|min:1|max:30',
+            'payment_note' => 'nullable|string|max:1000',
+            'bank_1_name' => 'nullable|string|max:255',
+            'bank_1_type' => 'nullable|string|max:255',
+            'bank_1_account_number' => 'nullable|string|max:255',
+            'bank_1_account_holder' => 'nullable|string|max:255',
+            'bank_2_name' => 'nullable|string|max:255',
+            'bank_2_type' => 'nullable|string|max:255',
+            'bank_2_account_number' => 'nullable|string|max:255',
+            'bank_2_account_holder' => 'nullable|string|max:255',
+        ]);
+
+        $this->settingsService->setOwnerBillingSettings($validated);
+        $this->auditLogService->log('Platform Settings Update', 'Memperbarui harga plan, rekening pembayaran, dan parameter billing owner.');
+
+        return back()->with('success', 'Setting owner berhasil diperbarui.');
     }
 
     /**

@@ -109,4 +109,104 @@ class SettingsService
             StationSetting::setValue($tenantId, 'announcer_voice', $voice);
         }
     }
+
+    /**
+     * Get all owner/platform billing settings with defaults.
+     */
+    public function getOwnerBillingSettings(): array
+    {
+        return [
+            'planPrices' => $this->getPlanPrices(),
+            'adminWhatsappNumber' => $this->getAdminWhatsappNumber(),
+            'invoiceDueDays' => $this->getInvoiceDueDays(),
+            'paymentNote' => Setting::getValue(
+                'payment_note',
+                'Silakan transfer ke rekening yang tersedia dan konfirmasi pembayaran melalui WhatsApp admin.'
+            ),
+            'bankAccounts' => $this->getBankAccounts(),
+        ];
+    }
+
+    /**
+     * Persist owner/platform billing settings.
+     */
+    public function setOwnerBillingSettings(array $settings): void
+    {
+        $fields = [
+            'subscription_price_monthly',
+            'subscription_price_quarterly',
+            'subscription_price_half_year',
+            'subscription_price_yearly',
+            'subscription_price_permanent',
+            'admin_whatsapp_number',
+            'invoice_due_days',
+            'payment_note',
+            'bank_1_name',
+            'bank_1_type',
+            'bank_1_account_number',
+            'bank_1_account_holder',
+            'bank_2_name',
+            'bank_2_type',
+            'bank_2_account_number',
+            'bank_2_account_holder',
+        ];
+
+        foreach ($fields as $field) {
+            $value = $settings[$field] ?? null;
+            $value = $value !== null && $value !== '' ? (string) $value : null;
+
+            Setting::setValue($field, $value);
+        }
+    }
+
+    /**
+     * Get subscription plan prices from owner settings.
+     */
+    public function getPlanPrices(): array
+    {
+        return [
+            'MONTHLY' => (float) Setting::getValue('subscription_price_monthly', '150000'),
+            'QUARTERLY' => (float) Setting::getValue('subscription_price_quarterly', '400000'),
+            'HALF_YEAR' => (float) Setting::getValue('subscription_price_half_year', '750000'),
+            'YEARLY' => (float) Setting::getValue('subscription_price_yearly', '1400000'),
+            'PERMANENT' => (float) Setting::getValue('subscription_price_permanent', '5000000'),
+        ];
+    }
+
+    /**
+     * Get configured bank accounts for manual payment.
+     */
+    public function getBankAccounts(): array
+    {
+        return array_values(array_filter([
+            [
+                'name' => Setting::getValue('bank_1_name', 'BCA'),
+                'type' => Setting::getValue('bank_1_type', 'Bank'),
+                'account_number' => Setting::getValue('bank_1_account_number', '8720-394-811'),
+                'account_holder' => Setting::getValue('bank_1_account_holder', 'Maruka Announcer Owner'),
+            ],
+            [
+                'name' => Setting::getValue('bank_2_name', 'Mandiri'),
+                'type' => Setting::getValue('bank_2_type', 'Bank'),
+                'account_number' => Setting::getValue('bank_2_account_number', '132-00-294811-0'),
+                'account_holder' => Setting::getValue('bank_2_account_holder', 'Maruka Announcer Owner'),
+            ],
+        ], fn (array $bank) => collect($bank)->filter(fn ($value) => filled($value))->isNotEmpty()));
+    }
+
+    /**
+     * Get the number of days before invoice becomes due.
+     */
+    public function getInvoiceDueDays(): int
+    {
+        return max(1, (int) Setting::getValue('invoice_due_days', '7'));
+    }
+
+    /**
+     * Get owner/admin WhatsApp contact number.
+     */
+    public function getAdminWhatsappNumber(): string
+    {
+        return (string) Setting::getValue('admin_whatsapp_number', '6285559038021');
+    }
 }

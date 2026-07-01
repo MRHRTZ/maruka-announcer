@@ -51,7 +51,7 @@
     </div>
 
     <!-- Quick Navigation Links -->
-    <div class="grid grid-cols-3 gap-3">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <a href="{{ route('owner.stations') }}" class="glass p-4 rounded-xl border border-slate-800 hover:border-blue-500/30 flex items-center justify-between transition-all group">
             <div class="flex items-center gap-3">
                 <i class="fa-solid fa-network-wired text-blue-400 text-lg"></i>
@@ -70,6 +70,13 @@
             <div class="flex items-center gap-3">
                 <i class="fa-solid fa-file-invoice-dollar text-blue-400 text-lg"></i>
                 <span class="text-xs font-bold text-slate-300">Tagihan & Lisensi</span>
+            </div>
+            <i class="fa-solid fa-chevron-right text-[10px] text-slate-500 group-hover:text-blue-400 transition-all"></i>
+        </a>
+        <a href="{{ route('owner.settings') }}" class="glass p-4 rounded-xl border border-slate-800 hover:border-blue-500/30 flex items-center justify-between transition-all group">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-screwdriver-wrench text-blue-400 text-lg"></i>
+                <span class="text-xs font-bold text-slate-300">Setting Owner</span>
             </div>
             <i class="fa-solid fa-chevron-right text-[10px] text-slate-500 group-hover:text-blue-400 transition-all"></i>
         </a>

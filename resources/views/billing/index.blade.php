@@ -154,6 +154,33 @@
         </form>
     </div>
 
+    <!-- Manual Payment Bank Details Card -->
+    <div class="glass p-5 rounded-2xl border border-blue-500/20 bg-slate-900/40">
+        <div class="flex items-start gap-4">
+            <div class="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
+                <i class="fa-solid fa-circle-info text-lg"></i>
+            </div>
+            <div>
+                <h3 class="text-sm font-bold text-slate-200">Panduan Pembayaran Manual</h3>
+                <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                    Silakan lakukan transfer ke salah satu rekening di bawah ini. Setelah transfer, klik tombol <strong>Hubungi Owner (WA)</strong> di tabel Riwayat Transaksi untuk verifikasi pembayaran dan aktivasi stasiun.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-xs">
+                    <div class="bg-slate-950/40 border border-slate-800/80 p-3 rounded-xl">
+                        <span class="text-slate-500 font-bold block text-[10px] uppercase">Bank Central Asia (BCA)</span>
+                        <span class="text-sm font-mono font-bold text-white block mt-1">8720-394-811</span>
+                        <span class="text-slate-400 block mt-0.5">a.n. Maruka Announcer Owner</span>
+                    </div>
+                    <div class="bg-slate-950/40 border border-slate-800/80 p-3 rounded-xl">
+                        <span class="text-slate-500 font-bold block text-[10px] uppercase">Bank Mandiri</span>
+                        <span class="text-sm font-mono font-bold text-white block mt-1">132-00-294811-0</span>
+                        <span class="text-slate-400 block mt-0.5">a.n. Maruka Announcer Owner</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Invoice / Payment History -->
     <div class="space-y-4">
         <h2 class="text-lg font-bold text-slate-200"><i class="fa-solid fa-file-invoice-dollar text-blue-400 mr-2"></i>Riwayat Transaksi</h2>
@@ -199,17 +226,16 @@
                                 </td>
                                 <td class="p-4 text-center space-x-2">
                                     @if ($invoice->status === 'PENDING')
-                                        @if ($invoice->plan === 'PERMANENT')
-                                            <span class="text-xs text-slate-500 font-semibold italic">Menunggu Persetujuan Owner</span>
-                                        @else
-                                            <a href="{{ $invoice->payment_url }}" target="_blank" class="inline-block px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[10px] transition-all">
-                                                <i class="fa-solid fa-credit-card mr-1"></i> Bayar
-                                            </a>
-                                            <!-- Developer Sandbox Simulation Shortcut -->
-                                            <a href="{{ route('billing.mock_payment', $invoice->invoice_number) }}" class="inline-block px-3 py-1 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-400 rounded-lg font-bold text-[10px] transition-all">
-                                                <i class="fa-solid fa-flask mr-1"></i> Simulasi Lunas (Sandbox)
-                                            </a>
-                                        @endif
+                                        @php
+                                            $waMessage = "Halo Owner, saya ingin konfirmasi pembayaran manual untuk stasiun *{$station->name}* (Kode: *{$station->code}*).%0ADetail Transaksi:%0A- No. Tagihan: *{$invoice->invoice_number}*%0A- Paket: *{$invoice->plan}*%0A- Nominal: *Rp " . number_format($invoice->amount, 0, ',', '.') . "*%0A%0AMohon segera diaktifkan stasiun kami. Terima kasih!";
+                                        @endphp
+                                        <a href="https://wa.me/6285559038021?text={{ $waMessage }}" target="_blank" class="inline-flex items-center gap-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] transition-all shadow-md shadow-emerald-600/10">
+                                            <i class="fa-brands fa-whatsapp text-xs"></i> Hubungi Owner (WA)
+                                        </a>
+                                        <!-- Developer Sandbox Simulation Shortcut -->
+                                        <a href="{{ route('billing.mock_payment', $invoice->invoice_number) }}" class="inline-flex items-center gap-1 px-3 py-1 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-400 rounded-lg font-bold text-[10px] transition-all">
+                                            <i class="fa-solid fa-flask"></i> Simulasi Lunas (Sandbox)
+                                        </a>
                                     @else
                                         <span class="text-xs text-slate-500"><i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i> Selesai</span>
                                     @endif

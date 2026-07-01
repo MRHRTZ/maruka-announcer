@@ -10,6 +10,10 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->commands([
+            \App\Console\Commands\BackupDatabaseCommand::class,
+        ]);
+
         $this->app->singleton(\App\Tenancy\TenantManager::class, function ($app) {
             return new \App\Tenancy\TenantManager();
         });
@@ -21,7 +25,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // if (config('app.env') === 'production') {
-            // URL::forceScheme('https');
+        // URL::forceScheme('https');
         // }
     }
 }

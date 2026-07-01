@@ -1,0 +1,140 @@
+@extends('layout')
+
+@section('page_title', 'Setting Owner - BCC')
+
+@section('content')
+<div class="space-y-6 max-w-6xl">
+    <div class="flex flex-col gap-2">
+        <h1 class="text-2xl font-extrabold text-slate-100 tracking-tight">Setting Owner</h1>
+        <p class="text-xs text-slate-400">Atur harga plan subscription, nomor WhatsApp admin, rekening pembayaran, dan parameter billing global.</p>
+    </div>
+
+    @if(session('success'))
+        <div class="p-4 bg-emerald-950/40 border border-emerald-900/60 rounded-2xl text-emerald-400 text-xs font-bold">
+            <i class="fa-solid fa-circle-check mr-2"></i> {{ session('success') }}
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="p-4 bg-rose-950/40 border border-rose-900/60 rounded-2xl text-rose-400 text-xs font-bold space-y-1">
+            <div><i class="fa-solid fa-circle-exclamation mr-2"></i> Ada data yang belum valid.</div>
+            <ul class="list-disc list-inside font-normal text-rose-300/90">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <form action="{{ route('owner.settings.update') }}" method="POST" class="space-y-6">
+        @csrf
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="glass p-6 rounded-3xl border border-slate-800 space-y-5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-100">Harga Paket Subscription</h2>
+                    <p class="text-[11px] text-slate-400 mt-1">Harga ini dipakai di halaman billing dan saat invoice dibuat.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach ([
+                        'subscription_price_monthly' => ['Bulanan', $planPrices['MONTHLY'] ?? 0],
+                        'subscription_price_quarterly' => ['3 Bulan', $planPrices['QUARTERLY'] ?? 0],
+                        'subscription_price_half_year' => ['6 Bulan', $planPrices['HALF_YEAR'] ?? 0],
+                        'subscription_price_yearly' => ['Tahunan', $planPrices['YEARLY'] ?? 0],
+                        'subscription_price_permanent' => ['Permanen', $planPrices['PERMANENT'] ?? 0],
+                    ] as $name => [$label, $value])
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">{{ $label }}</label>
+                            <input type="number" min="0" step="1" name="{{ $name }}" value="{{ old($name, $value) }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="glass p-6 rounded-3xl border border-slate-800 space-y-5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-100">Kontak Admin & Parameter</h2>
+                    <p class="text-[11px] text-slate-400 mt-1">Nomor ini dipakai tombol WhatsApp pada halaman billing.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Nomor WhatsApp Admin</label>
+                        <input type="text" name="admin_whatsapp_number" value="{{ old('admin_whatsapp_number', $adminWhatsappNumber ?? '') }}" placeholder="628xxxxxxx" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Jatuh Tempo Invoice (hari)</label>
+                        <input type="number" min="1" max="30" name="invoice_due_days" value="{{ old('invoice_due_days', $invoiceDueDays ?? 7) }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Catatan Pembayaran</label>
+                    <textarea name="payment_note" rows="4" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">{{ old('payment_note', $paymentNote ?? '') }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="glass p-6 rounded-3xl border border-slate-800 space-y-5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-100">Rekening Pembayaran 1</h2>
+                    <p class="text-[11px] text-slate-400 mt-1">Rekening utama yang ditampilkan di billing.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Nama Rekening / Bank</label>
+                        <input type="text" name="bank_1_name" value="{{ old('bank_1_name', $bankAccounts[0]['name'] ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Jenis Rekening</label>
+                        <input type="text" name="bank_1_type" value="{{ old('bank_1_type', $bankAccounts[0]['type'] ?? '') }}" placeholder="Tabungan / Giro / VA / QRIS" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Nomor Rekening</label>
+                        <input type="text" name="bank_1_account_number" value="{{ old('bank_1_account_number', $bankAccounts[0]['account_number'] ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Atas Nama</label>
+                        <input type="text" name="bank_1_account_holder" value="{{ old('bank_1_account_holder', $bankAccounts[0]['account_holder'] ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass p-6 rounded-3xl border border-slate-800 space-y-5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-100">Rekening Pembayaran 2</h2>
+                    <p class="text-[11px] text-slate-400 mt-1">Opsional, untuk rekening cadangan atau alternatif pembayaran.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Nama Rekening / Bank</label>
+                        <input type="text" name="bank_2_name" value="{{ old('bank_2_name', $bankAccounts[1]['name'] ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Jenis Rekening</label>
+                        <input type="text" name="bank_2_type" value="{{ old('bank_2_type', $bankAccounts[1]['type'] ?? '') }}" placeholder="Tabungan / Giro / VA / QRIS" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Nomor Rekening</label>
+                        <input type="text" name="bank_2_account_number" value="{{ old('bank_2_account_number', $bankAccounts[1]['account_number'] ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Atas Nama</label>
+                        <input type="text" name="bank_2_account_holder" value="{{ old('bank_2_account_holder', $bankAccounts[1]['account_holder'] ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex justify-end">
+            <button type="submit" class="px-6 py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-blue-500/20">
+                Simpan Setting Owner
+            </button>
+        </div>
+    </form>
+</div>
+@endsection

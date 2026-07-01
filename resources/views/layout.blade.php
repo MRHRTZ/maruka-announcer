@@ -57,7 +57,7 @@
 <body class="h-full overflow-hidden flex flex-col antialiased">
 
     <!-- FIRST LAUNCH MODAL -->
-    <div id="first-launch-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md animate__animated animate__fadeIn">
+    <div id="first-launch-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-5 sm:p-8 bg-slate-950/95 backdrop-blur-md animate__animated animate__fadeIn">
         <div class="glass-primary max-w-2xl w-full rounded-3xl p-8 shadow-2xl relative overflow-hidden flex flex-col items-center text-center animate__animated animate__zoomIn">
             <div class="absolute -right-16 -top-16 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl"></div>
             <div class="absolute -left-16 -bottom-16 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl"></div>
@@ -80,7 +80,7 @@
                 <h3 class="font-bold text-slate-100 text-sm mb-3 flex items-center gap-2">
                     <i class="fa-solid fa-keyboard text-blue-400"></i> Keyboard Operations & Shortcuts
                 </h3>
-                <div class="grid grid-cols-2 gap-4 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-xs">
                     <div class="flex items-center gap-2">
                         <kbd class="px-2 py-1 bg-slate-800 rounded border border-slate-700 text-slate-200">F1</kbd>
                         <span class="text-slate-300">Mulai Announce</span>
@@ -153,6 +153,9 @@
                         <a href="{{ route('owner.invoices') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.invoices') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
                             <i class="fa-solid fa-file-invoice-dollar text-lg"></i> Tagihan & Lisensi
                         </a>
+                        <a href="{{ route('owner.settings') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.settings') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                            <i class="fa-solid fa-screwdriver-wrench text-lg"></i> Setting Owner
+                        </a>
                         <a href="{{ route('owner.audit_logs') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('owner.audit_logs') ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
                             <i class="fa-solid fa-clock-rotate-left text-lg"></i> Log Audit Global
                         </a>
@@ -179,6 +182,9 @@
                     </a>
                     <a href="{{ route('settings.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('settings.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
                         <i class="fa-solid fa-sliders text-lg"></i> Settings
+                    </a>
+                    <a href="{{ route('bugs.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('bugs.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
+                        <i class="fa-solid fa-triangle-exclamation text-lg"></i> Laporan Bug
                     </a>
                     @if(Auth::user() && Auth::user()->isAdmin())
                         <a href="{{ route('users.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition {{ Route::is('users.index') ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}">
@@ -220,11 +226,11 @@
             <!-- Header bar -->
             <header class="h-16 border-b border-slate-900 px-4 md:px-8 flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <button id="btn-toggle-sidebar" class="md:hidden text-slate-450 hover:text-white p-2 hover:bg-slate-900 rounded-xl focus:outline-none" title="Toggle Sidebar">
+                    <button id="btn-toggle-sidebar" class="text-slate-450 hover:text-white p-2 hover:bg-slate-900 rounded-xl focus:outline-none" title="Toggle Sidebar">
                         <i class="fa-solid fa-bars text-lg"></i>
                     </button>
                     <h2 class="text-sm md:text-lg font-bold text-white tracking-tight flex items-center gap-2 md:gap-3">
-                        @yield('page_title', 'Operator Dashboard')
+                        <span id="header-page-title">@yield('page_title', 'Operator Dashboard')</span>
                     </h2>
                 </div>
                 
@@ -251,9 +257,98 @@
             </header>
             
             <!-- Main Sub-View Content -->
-            <div class="flex-1 overflow-y-auto p-4 md:p-8 pb-32">
+            <!-- Keep bottom padding for the sticky audio bar; do not add right padding so player stays below -->
+            <div id="main-content-container" class="flex-1 overflow-y-auto p-4 md:p-8 pb-32">
                 @yield('content')
             </div>
+
+            @if(Auth::check() && (!Auth::user()->isOwner() || session()->has('selected_station_id')))
+            <!-- 3. STICKY TACTILE AUDIO CONTROL PLAYER BAR -->
+            <!-- Bottom bar across all viewports. Outer container passes through pointer events except interactive children. -->
+            <div id="audio-player-bar" class="fixed bottom-0 right-0 left-0 bg-slate-900/90 backdrop-blur-md border-t border-slate-850 h-20 md:h-20 px-2 sm:px-4 z-30 pointer-events-none">
+                <div class="flex items-center justify-between h-full w-full select-none pointer-events-none">
+
+                <!-- Absolute Top Progress Bar -->
+                <div id="player-progress-container" class="absolute top-0 left-0 right-0 h-1 bg-slate-800 cursor-pointer overflow-hidden group pointer-events-auto">
+                    <div id="player-progress-bar" class="h-full bg-blue-500 w-0 transition-all duration-300"></div>
+                </div>
+                
+                <!-- Song Info -->
+                <div class="flex items-center gap-2 md:gap-3 w-[30%] sm:w-1/3 md:w-1/3 min-w-0 md:justify-start md:text-left md:px-3">
+                    <img id="player-thumb" src="/images/default-album.png" alt="Cover" class="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 rounded-lg sm:rounded-xl border border-slate-800 object-cover bg-slate-950 error-image-fallback shrink-0 pointer-events-auto">
+                    <div class="overflow-hidden min-w-0 flex-1">
+                        <!-- Marquee title wrapper -->
+                        <div id="player-title-marquee" class="marquee-container mb-1">
+                            <span id="player-title" class="marquee-content text-[10px] sm:text-xs md:text-sm font-bold text-white leading-none">Not Playing</span>
+                        </div>
+                        <div class="flex items-center gap-1 sm:gap-1.5 text-slate-400">
+                            <span id="player-artist" class="text-[9px] sm:text-[10px] md:text-xs text-slate-400 truncate block">No track in active deck</span>
+                            <span class="text-[8px] sm:text-[9px] text-slate-650">•</span>
+                            <span id="player-duration-combined" class="text-[9px] sm:text-[10px] md:text-xs font-bold text-slate-400 whitespace-nowrap">
+                                <span id="player-time-current">00:00</span>/<span id="player-time-total">00:00</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Playback Controls -->
+                <div class="flex items-center justify-end md:justify-center gap-1 sm:gap-2 md:gap-4 w-[38%] sm:w-1/3 md:w-2/4 md:w-full md:justify-center">
+                    <button id="player-prev-btn" class="text-slate-455 hover:text-white transition focus:outline-none pointer-events-auto" title="Previous Track">
+                        <i class="fa-solid fa-backward text-xs sm:text-sm md:text-lg"></i>
+                    </button>
+                    <button id="player-play-btn" class="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-emerald-650 hover:bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none pointer-events-auto" title="Play/Pause">
+                        <i id="player-play-icon" class="fa-solid fa-play text-xs sm:text-sm md:text-lg ml-0.5"></i>
+                    </button>
+                    <button id="player-play-queue-btn" onclick="window.togglePlayPause()" class="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-blue-600 hover:bg-blue-500 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none pointer-events-auto" title="Play Queue">
+                        <i class="fa-solid fa-circle-play text-xs sm:text-sm md:text-lg"></i>
+                    </button>
+                    <button id="player-stop-end-btn" type="button" onclick="window.toggleStopOnEnd()" class="relative z-50 w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none opacity-40 cursor-not-allowed pointer-events-auto" title="Stop on End">
+                        <i class="fa-solid fa-circle-stop text-xs sm:text-sm md:text-lg"></i>
+                    </button>
+                    <button id="player-next-btn" class="text-slate-455 hover:text-white transition focus:outline-none pointer-events-auto" title="Next Track">
+                        <i class="fa-solid fa-forward text-xs sm:text-sm md:text-lg"></i>
+                    </button>
+                </div>
+
+                <!-- Sound Status Indicators / Volume -->
+                <div class="flex items-center justify-end gap-1 sm:gap-1.5 md:gap-4 w-[30%] sm:w-1/3 md:w-1/4 relative md:w-full md:justify-center">
+                    <!-- Shuffle Button -->
+                    <button id="player-shuffle-btn" class="text-slate-400 hover:text-white p-1 transition focus:outline-none pointer-events-auto" title="Shuffle Off">
+                        <i class="fa-solid fa-shuffle text-xs sm:text-sm md:text-base"></i>
+                    </button>
+
+                    <!-- Loop Button -->
+                    <button id="player-loop-btn" onclick="toggleLoop()" class="text-slate-400 hover:text-white p-1 transition focus:outline-none pointer-events-auto" title="Loop Track">
+                        <i class="fa-solid fa-repeat text-xs sm:text-sm md:text-base"></i>
+                    </button>
+
+                    <!-- Desktop: inline volume slider -->
+                    <div class="hidden md:flex items-center gap-2 text-slate-450 pointer-events-auto">
+                        <i class="fa-solid fa-volume-low text-xs"></i>
+                        <input type="range" id="player-volume-slider" min="0" max="100" value="50" class="w-20 accent-blue-500 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer">
+                        <i class="fa-solid fa-volume-high text-xs"></i>
+                    </div>
+
+                    <!-- Mobile/Tablet: volume icon button that opens popover -->
+                    <button id="player-volume-btn" class="md:hidden text-slate-400 hover:text-white p-1 transition focus:outline-none pointer-events-auto" title="Volume">
+                        <i class="fa-solid fa-volume-high text-xs sm:text-sm"></i>
+                    </button>
+
+                    <!-- Volume Popover (shown on mobile click) -->
+                    <div id="volume-popover" class="volume-popover popover-hidden md:hidden pointer-events-auto">
+                        <i class="fa-solid fa-volume-low text-[10px] text-slate-400"></i>
+                        <input type="range" id="player-volume-slider-mobile" min="0" max="100" value="50" class="w-24 accent-blue-500 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                        <i class="fa-solid fa-volume-high text-[10px] text-slate-400"></i>
+                    </div>
+
+                    <!-- Deck status: dot on mobile, text badge on desktop -->
+                    <span id="indicator-deck-dot" class="deck-status-dot dot-empty md:hidden"></span>
+                    <div id="indicator-deck-type" class="hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider whitespace-nowrap">
+                        DECK EMPTY
+                    </div>
+                </div>
+            </div>
+            @endif
         </main>
     </div>
 
@@ -372,6 +467,7 @@
             const title = document.getElementById('global-confirm-title');
             const message = document.getElementById('global-confirm-message');
             const confirmBtn = document.getElementById('global-confirm-submit');
+            const cancelBtn = document.getElementById('global-confirm-cancel');
             const iconWrap = document.getElementById('global-confirm-icon-wrap');
             const icon = document.getElementById('global-confirm-icon');
 
@@ -381,6 +477,12 @@
             title.innerText = options.title || 'Confirm Action';
             message.innerText = options.message || 'Are you sure?';
             confirmBtn.innerText = options.confirmText || 'Confirm';
+
+            if (options.hideCancel) {
+                if (cancelBtn) cancelBtn.classList.add('hidden');
+            } else {
+                if (cancelBtn) cancelBtn.classList.remove('hidden');
+            }
 
             const isDanger = options.type !== 'primary';
             iconWrap.className = isDanger
@@ -404,10 +506,133 @@
             modal.classList.remove('flex');
             window.__confirmAction = null;
         };
+
+        window.showAlert = function(title, message, type = 'danger') {
+            window.openConfirmModal({
+                title: title,
+                message: message,
+                confirmText: 'Mengerti',
+                type: type,
+                hideCancel: true
+            });
+        };
+
+        // Initialize shuffle button state and persist preference
+        document.addEventListener('DOMContentLoaded', function () {
+            try {
+                window.Maruka = window.Maruka || {};
+                const shuffleKey = 'maruka_shuffle_active';
+                // read persisted state
+                const saved = localStorage.getItem(shuffleKey);
+                window.Maruka.isShuffleActive = (saved === '1');
+
+                const shuffleBtn = document.getElementById('player-shuffle-btn');
+                if (shuffleBtn) {
+                    // reflect initial state
+                    if (window.Maruka.isShuffleActive) {
+                        shuffleBtn.classList.remove('text-slate-400', 'text-slate-450');
+                        shuffleBtn.classList.add('text-blue-500');
+                        shuffleBtn.title = 'Shuffle: On';
+                    } else {
+                        shuffleBtn.classList.remove('text-blue-500');
+                        shuffleBtn.classList.add('text-slate-400');
+                        shuffleBtn.title = 'Shuffle: Off';
+                    }
+
+                    shuffleBtn.addEventListener('click', function () {
+                        window.Maruka.isShuffleActive = !window.Maruka.isShuffleActive;
+                        localStorage.setItem(shuffleKey, window.Maruka.isShuffleActive ? '1' : '0');
+                        if (window.Maruka.isShuffleActive) {
+                            this.classList.remove('text-slate-400', 'text-slate-450');
+                            this.classList.add('text-blue-500');
+                        } else {
+                            this.classList.remove('text-blue-500');
+                            this.classList.add('text-slate-400');
+                        }
+                        this.title = window.Maruka.isShuffleActive ? 'Shuffle: On' : 'Shuffle: Off';
+                        if (typeof showToast === 'function') showToast('Shuffle ' + (window.Maruka.isShuffleActive ? 'On' : 'Off'), '', 'info');
+                    });
+                }
+
+                // Wrap playNextSong to implement shuffle
+                function wrapPlayNext() {
+                    if (typeof window.playNextSong !== 'function') return;
+                    if (window.__maruka_orig_playNext) return;
+                    window.__maruka_orig_playNext = window.playNextSong;
+                    window.playNextSong = function () {
+                        if (window.Maruka && window.Maruka.isShuffleActive) {
+                            // fetch next queue and pick random
+                            axios.get('/api/queue').then(function (res) {
+                                const next = (res.data && res.data.next_queue) ? res.data.next_queue : [];
+                                if (next.length > 0) {
+                                    const idx = Math.floor(Math.random() * next.length);
+                                    const item = next[idx];
+                                    try { playQueueItem(item.id, item.song.ytmusic_id, item.song.title, item.song.artist, item.song.thumbnail, item.song.duration); } catch (e) { window.__maruka_orig_playNext(); }
+                                } else {
+                                    window.__maruka_orig_playNext();
+                                }
+                            }).catch(function () { window.__maruka_orig_playNext(); });
+                        } else {
+                            window.__maruka_orig_playNext();
+                        }
+                    }
+                }
+
+                wrapPlayNext();
+                setTimeout(wrapPlayNext, 1000);
+            } catch (e) { console.error('Shuffle init error', e); }
+        });
+
+        window.confirmSubmit = function(formElement, title, message, type = 'danger') {
+            window.openConfirmModal({
+                title: title,
+                message: message,
+                confirmText: 'Ya, Lanjutkan',
+                type: type,
+                onConfirm: function() {
+                    formElement.submit();
+                }
+            });
+            return false;
+        };
     </script>
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            // --- WELCOME EXPERIENCE MODAL HANDLERS ---
+            const firstLaunchModal = document.getElementById('first-launch-modal');
+            const btnCloseWelcome = document.getElementById('btn-close-welcome');
+            
+            if (firstLaunchModal && btnCloseWelcome) {
+                if (!localStorage.getItem('maruka_first_launch_dismissed')) {
+                    firstLaunchModal.classList.remove('hidden');
+                } else {
+                    // Welcome already dismissed, initialize YouTube API immediately
+                    if (typeof initYoutubePlayerAPI === 'function') {
+                        initYoutubePlayerAPI();
+                    }
+                }
+                
+                btnCloseWelcome.addEventListener('click', function () {
+                    localStorage.setItem('maruka_first_launch_dismissed', 'true');
+                    firstLaunchModal.classList.add('animate__fadeOut');
+                    setTimeout(() => {
+                        firstLaunchModal.classList.add('hidden');
+                        firstLaunchModal.classList.remove('animate__fadeOut');
+                    }, 500);
+                    
+                    // Trigger auto-initialization of YouTube Iframe if ready
+                    if (typeof initYoutubePlayerAPI === 'function') {
+                        initYoutubePlayerAPI();
+                    }
+                });
+            } else {
+                // If welcome elements are not present, initialize API directly
+                if (typeof initYoutubePlayerAPI === 'function') {
+                    initYoutubePlayerAPI();
+                }
+            }
+
             const confirmModal = document.getElementById('global-confirm-modal');
             const cancelBtn = document.getElementById('global-confirm-cancel');
             const submitBtn = document.getElementById('global-confirm-submit');

@@ -56,7 +56,7 @@
 <body class="min-h-screen flex flex-col justify-between antialiased">
 
     <!-- Header Navigation -->
-    <header class="w-full max-w-7xl mx-auto px-6 py-6 flex items-center justify-between z-10">
+    <header class="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between z-10">
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
                 <i class="fa-solid fa-train-subway text-lg text-white"></i>
@@ -74,7 +74,7 @@
     </header>
 
     <!-- Main Landing Page Content -->
-    <main class="flex-grow flex items-center justify-center px-6 py-12 relative z-10">
+    <main class="flex-grow flex items-center justify-center px-4 sm:px-6 py-8 sm:py-12 relative z-10">
         <!-- Abstract background glows -->
         <div class="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-blue-600/10 rounded-full blur-3xl pointer-events-none"></div>
         <div class="absolute bottom-1/4 left-1/3 w-[300px] h-[300px] bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -144,7 +144,7 @@
     </main>
 
     <!-- Footer Copyright -->
-    <footer class="w-full max-w-7xl mx-auto px-6 py-6 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 border-t border-slate-900 z-10">
+    <footer class="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 border-t border-slate-900 z-10">
         <div>&copy; 2026 Maruka Announcer Platform. Hak Cipta Dilindungi.</div>
         <div class="flex items-center gap-4 mt-2 md:mt-0">
             <span>Server Time: {{ now()->format('Y-m-d H:i:s') }}</span>
@@ -152,11 +152,11 @@
     </footer>
 
     <!-- INTERACTIVE AUTH MODAL OVERLAY -->
-    <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 backdrop-blur-md bg-slate-950/80 animate__animated animate__fadeIn animate__faster">
-        <div class="w-full max-w-4xl glass-panel rounded-3xl overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[90vh] md:max-h-[85vh] animate__animated animate__zoomIn animate__faster">
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden items-start md:items-center justify-center px-4 sm:px-6 py-2 sm:py-4 backdrop-blur-md bg-slate-950/80 animate__animated animate__fadeIn animate__faster">
+        <div class="w-full max-w-4xl glass-panel rounded-3xl overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[95vh] md:max-h-[85vh] animate__animated animate__zoomIn animate__faster">
             
             <!-- Left Info Sidebar (Geofence info) -->
-            <div class="w-full md:w-5/12 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950/40 p-6 md:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-800 relative overflow-hidden">
+            <div class="hidden md:flex md:w-5/12 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950/40 p-6 md:p-8 flex flex-col justify-between border-r border-slate-800 relative overflow-hidden">
                 <div class="absolute -right-16 -top-16 w-36 h-36 bg-blue-600/5 rounded-full blur-2xl"></div>
                 
                 <div class="relative z-10 space-y-6">
@@ -605,7 +605,7 @@
         // Get coordinates automatically via geolocation for Registration form
         function getCurrentCoordinates() {
             if (!navigator.geolocation) {
-                alert('Geolocation tidak didukung oleh browser Anda.');
+                showAlert('Geolocation Error', 'Geolocation tidak didukung oleh browser Anda.');
                 return;
             }
 
@@ -619,7 +619,7 @@
                     updateCoordinatesInputs(lat, lng);
                 },
                 function(error) {
-                    alert('Gagal mendeteksi lokasi: ' + error.message);
+                    showAlert('Deteksi Lokasi Gagal', 'Gagal mendeteksi lokasi: ' + error.message);
                 }
             );
         }
@@ -627,7 +627,7 @@
         function searchRegAddressCoordinates() {
             const query = document.getElementById('reg-map-search-input').value.trim();
             if (!query) {
-                alert('Silakan masukkan nama alamat atau lokasi terlebih dahulu.');
+                showAlert('Pencarian Kosong', 'Silakan masukkan nama alamat atau lokasi terlebih dahulu.');
                 return;
             }
 
@@ -655,12 +655,12 @@
                             addressField.value = result.display_name;
                         }
                     } else {
-                        alert('Lokasi tidak ditemukan. Coba masukkan nama stasiun, kota, atau alamat yang lebih spesifik.');
+                        showAlert('Lokasi Tidak Ditemukan', 'Lokasi tidak ditemukan. Coba masukkan nama stasiun, kota, atau alamat yang lebih spesifik.');
                     }
                 })
                 .catch(error => {
                     console.error('Error searching address:', error);
-                    alert('Gagal menghubungi layanan pencari lokasi. Periksa koneksi internet Anda.');
+                    showAlert('Koneksi Error', 'Gagal menghubungi layanan pencari lokasi. Periksa koneksi internet Anda.');
                 })
                 .finally(() => {
                     searchBtn.disabled = false;
@@ -808,6 +808,118 @@
 
             if (openModal) {
                 showAuthModal(activeTab);
+            }
+        });
+    </script>
+
+    <!-- GLOBAL CONFIRM MODAL -->
+    <div id="global-confirm-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate__animated animate__fadeIn">
+        <div class="glass-panel max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-slate-800/80 animate__animated animate__zoomIn">
+            <div class="flex items-start gap-4 mb-6">
+                <div id="global-confirm-icon-wrap" class="w-12 h-12 rounded-2xl flex items-center justify-center bg-red-950/40 border border-red-900/50 text-red-400 shrink-0">
+                    <i id="global-confirm-icon" class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <div class="min-w-0">
+                    <h3 id="global-confirm-title" class="text-xl font-extrabold text-white leading-tight">Konfirmasi</h3>
+                    <p id="global-confirm-message" class="text-sm text-slate-400 mt-2 leading-relaxed">Apakah Anda yakin?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-3">
+                <button id="global-confirm-cancel" class="px-4 py-2 bg-slate-850 hover:bg-slate-800 rounded-xl text-xs font-bold text-slate-300 transition">
+                    Batal
+                </button>
+                <button id="global-confirm-submit" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-red-500/10">
+                    Mengerti
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.__confirmAction = null;
+
+        window.openConfirmModal = function(options = {}) {
+            const modal = document.getElementById('global-confirm-modal');
+            const title = document.getElementById('global-confirm-title');
+            const message = document.getElementById('global-confirm-message');
+            const confirmBtn = document.getElementById('global-confirm-submit');
+            const cancelBtn = document.getElementById('global-confirm-cancel');
+            const iconWrap = document.getElementById('global-confirm-icon-wrap');
+            const icon = document.getElementById('global-confirm-icon');
+
+            if (!modal || !title || !message || !confirmBtn || !iconWrap || !icon) return;
+
+            window.__confirmAction = typeof options.onConfirm === 'function' ? options.onConfirm : null;
+            title.innerText = options.title || 'Konfirmasi';
+            message.innerText = options.message || 'Apakah Anda yakin?';
+            confirmBtn.innerText = options.confirmText || 'Mengerti';
+
+            if (options.hideCancel) {
+                if (cancelBtn) cancelBtn.classList.add('hidden');
+            } else {
+                if (cancelBtn) cancelBtn.classList.remove('hidden');
+            }
+
+            const isDanger = options.type !== 'primary';
+            iconWrap.className = isDanger
+                ? 'w-12 h-12 rounded-2xl flex items-center justify-center bg-red-950/40 border border-red-900/50 text-red-400 shrink-0'
+                : 'w-12 h-12 rounded-2xl flex items-center justify-center bg-blue-950/40 border border-blue-900/50 text-blue-400 shrink-0';
+            icon.className = isDanger
+                ? 'fa-solid fa-triangle-exclamation text-lg'
+                : 'fa-solid fa-circle-question text-lg';
+            confirmBtn.className = isDanger
+                ? 'px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-red-500/10'
+                : 'px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-500/10';
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeConfirmModal = function() {
+            const modal = document.getElementById('global-confirm-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            window.__confirmAction = null;
+        };
+
+        window.showAlert = function(title, message, type = 'danger') {
+            window.openConfirmModal({
+                title: title,
+                message: message,
+                confirmText: 'Mengerti',
+                type: type,
+                hideCancel: true
+            });
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const confirmModal = document.getElementById('global-confirm-modal');
+            const cancelBtn = document.getElementById('global-confirm-cancel');
+            const submitBtn = document.getElementById('global-confirm-submit');
+
+            if (confirmModal) {
+                confirmModal.addEventListener('click', function (event) {
+                    if (event.target === confirmModal) {
+                        window.closeConfirmModal();
+                    }
+                });
+            }
+
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', function () {
+                    window.closeConfirmModal();
+                });
+            }
+
+            if (submitBtn) {
+                submitBtn.addEventListener('click', function () {
+                    const action = window.__confirmAction;
+                    window.closeConfirmModal();
+                    if (typeof action === 'function') {
+                        action();
+                    }
+                });
             }
         });
     </script>

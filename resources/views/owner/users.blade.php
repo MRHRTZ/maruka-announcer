@@ -72,7 +72,7 @@
                                 </button>
                                 
                                 @if ($user->id !== Auth::id())
-                                    <form action="{{ route('owner.users.destroy', $user) }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pengguna ini?')">
+                                    <form action="{{ route('owner.users.destroy', $user) }}" method="POST" class="inline" onsubmit="return window.confirmSubmit(this, 'Hapus Pengguna', 'Apakah Anda yakin ingin menghapus pengguna ini?', 'danger')">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="px-2.5 py-1 bg-rose-950/40 hover:bg-rose-950/60 border border-rose-900/50 text-rose-400 rounded-lg font-bold text-[10px] transition-all">

@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\Station;
 use App\Services\InvoiceService;
 use App\Services\AuditLogService;
+use App\Services\SettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -14,11 +15,17 @@ class BillingController extends Controller
 {
     protected InvoiceService $invoiceService;
     protected AuditLogService $auditLogService;
+    protected SettingsService $settingsService;
 
-    public function __construct(InvoiceService $invoiceService, AuditLogService $auditLogService)
+    public function __construct(
+        InvoiceService $invoiceService,
+        AuditLogService $auditLogService,
+        SettingsService $settingsService
+    )
     {
         $this->invoiceService = $invoiceService;
         $this->auditLogService = $auditLogService;
+        $this->settingsService = $settingsService;
     }
 
     /**
@@ -36,7 +43,10 @@ class BillingController extends Controller
         $invoices = Invoice::where('station_id', $station->id)->latest()->get();
         $activeSubscription = $station->subscriptions()->where('status', 'ACTIVE')->first();
 
-        return view('billing.index', compact('station', 'invoices', 'activeSubscription'));
+        return view('billing.index', array_merge(
+            compact('station', 'invoices', 'activeSubscription'),
+            $this->settingsService->getOwnerBillingSettings()
+        ));
     }
 
     /**
@@ -58,20 +68,13 @@ class BillingController extends Controller
             ->first();
 
         if ($existingInvoice) {
-            if ($request->plan === 'PERMANENT') {
-                return back()->with('info', 'Permohonan lisensi PERMANENT Anda sudah dikirim sebelumnya dan sedang menunggu verifikasi.');
-            }
-            return redirect($existingInvoice->payment_url);
+            return back()->with('info', "Permohonan lisensi " . strtoupper($request->plan) . " Anda sudah dikirim sebelumnya dan sedang menunggu verifikasi.");
         }
 
         try {
             $invoice = $this->invoiceService->createInvoiceForStation($station, $request->plan, $user);
 
-            if ($request->plan === 'PERMANENT') {
-                return back()->with('success', 'Permohonan lisensi PERMANENT berhasil dikirim. Menunggu persetujuan Owner.');
-            }
-
-            return redirect($invoice->payment_url);
+            return back()->with('success', 'Permohonan lisensi ' . strtoupper($request->plan) . ' berhasil dikirim. Silakan hubungi Owner via WhatsApp untuk konfirmasi pembayaran manual.');
         } catch (\Exception $e) {
             return back()->with('error', $e->getMessage());
         }

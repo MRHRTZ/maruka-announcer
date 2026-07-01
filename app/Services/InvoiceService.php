@@ -10,13 +10,13 @@ use Illuminate\Support\Facades\DB;
 
 class InvoiceService
 {
-    protected XenditService $xenditService;
     protected NotificationService $notificationService;
+    protected SettingsService $settingsService;
 
-    public function __construct(XenditService $xenditService, NotificationService $notificationService)
+    public function __construct(NotificationService $notificationService, SettingsService $settingsService)
     {
-        $this->xenditService = $xenditService;
         $this->notificationService = $notificationService;
+        $this->settingsService = $settingsService;
     }
 
     /**
@@ -24,14 +24,9 @@ class InvoiceService
      */
     public function getPlanPrice(string $plan): float
     {
-        return match (strtoupper($plan)) {
-            'MONTHLY' => 150000.00,
-            'QUARTERLY' => 400000.00,
-            'HALF_YEAR' => 750000.00,
-            'YEARLY' => 1400000.00,
-            'PERMANENT' => 5000000.00,
-            default => 0.00,
-        };
+        $prices = $this->settingsService->getPlanPrices();
+
+        return (float) ($prices[strtoupper($plan)] ?? 0.00);
     }
 
     /**
@@ -58,70 +53,40 @@ class InvoiceService
             $price = $this->getPlanPrice($plan);
             $invoiceNumber = 'INV-' . strtoupper($plan) . '-' . strtoupper($station->code) . '-' . time();
 
-            if (strtoupper($plan) === 'PERMANENT') {
-                // Permanent licenses do not trigger automated Xendit billing
-                $invoice = Invoice::create([
-                    'invoice_number' => $invoiceNumber,
-                    'station_id' => $station->id,
-                    'plan' => 'PERMANENT',
-                    'amount' => $price,
-                    'status' => 'PENDING',
-                    'due_date' => now()->addDays(7),
-                    'xendit_invoice_id' => null,
-                    'payment_url' => null,
-                ]);
-
-                // Set station inactive by default
-                $station->update([
-                    'license_status' => 'INACTIVE',
-                    'subscription_plan' => 'PERMANENT',
-                ]);
-
-                // Notify Owner
-                $owner = User::whereHas('role', function($q) { $q->where('name', 'OWNER'); })->first();
-                $this->notificationService->sendNotification(
-                    $owner,
-                    'System',
-                    'Permintaan Lisensi Permanen Baru',
-                    "Stasiun {$station->name} ({$station->code}) mengajukan permohonan lisensi PERMANENT. Silakan hubungi admin stasiun untuk pembayaran manual."
-                );
-
-                // Notify Station Admins
-                $this->notificationService->sendNotification(
-                    $user,
-                    'Invoice',
-                    'Permohonan Lisensi Permanen Dikirim',
-                    'Permohonan lisensi PERMANENT stasiun Anda sedang menunggu persetujuan Owner. Silakan hubungi CS via WhatsApp untuk penyelesaian pembayaran.'
-                );
-
-                return $invoice;
-            }
-
-            // Standard automated plan via Xendit
-            $xenditInvoice = $this->xenditService->createInvoice(
-                $invoiceNumber,
-                $price,
-                $user->email ?? 'admin@maruka.local',
-                "Pembayaran Lisensi Maruka Announcer Plan " . strtoupper($plan) . " - Stasiun " . $station->name
-            );
-
             $invoice = Invoice::create([
                 'invoice_number' => $invoiceNumber,
                 'station_id' => $station->id,
                 'plan' => strtoupper($plan),
                 'amount' => $price,
                 'status' => 'PENDING',
-                'due_date' => now()->addDays(1),
-                'xendit_invoice_id' => $xenditInvoice['id'],
-                'payment_url' => $xenditInvoice['invoice_url'],
+                'due_date' => now()->addDays($this->settingsService->getInvoiceDueDays()),
+                'xendit_invoice_id' => null,
+                'payment_url' => null,
             ]);
 
-            // Notify Admin
+            // Set station inactive by default
+            $station->update([
+                'license_status' => 'INACTIVE',
+                'subscription_plan' => strtoupper($plan),
+            ]);
+
+            // Notify Owner
+            $owner = User::whereHas('role', function($q) { $q->where('name', 'OWNER'); })->first();
+            if ($owner) {
+                $this->notificationService->sendNotification(
+                    $owner,
+                    'System',
+                    'Permintaan Lisensi Baru',
+                    "Stasiun {$station->name} ({$station->code}) mengajukan permohonan lisensi " . strtoupper($plan) . ". Silakan lakukan verifikasi pembayaran manual."
+                );
+            }
+
+            // Notify Station Admins
             $this->notificationService->sendNotification(
                 $user,
                 'Invoice',
-                'Invoice Baru Diterbitkan',
-                "Invoice {$invoiceNumber} untuk plan " . strtoupper($plan) . " telah diterbitkan. Silakan lakukan pembayaran sebelum tanggal tenggat."
+                'Invoice Pembayaran Dibuat',
+                "Invoice {$invoiceNumber} untuk plan " . strtoupper($plan) . " telah dibuat dan siap untuk pembayaran manual."
             );
 
             return $invoice;

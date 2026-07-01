@@ -79,7 +79,7 @@
                             <!-- Actions -->
                             <td class="p-4 text-center space-x-2 whitespace-nowrap">
                                 @if ($invoice->status === 'PENDING')
-                                    <form action="{{ route('owner.invoices.approve', $invoice) }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin mengkonfirmasi pembayaran ini secara manual?')">
+                                    <form action="{{ route('owner.invoices.approve', $invoice) }}" method="POST" class="inline" onsubmit="return window.confirmSubmit(this, 'Verifikasi Pembayaran', 'Apakah Anda yakin ingin mengkonfirmasi pembayaran ini secara manual?', 'primary')">
                                         @csrf
                                         <button type="submit" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] transition-all">
                                             <i class="fa-solid fa-stamp mr-1"></i> Verifikasi Lunas
