@@ -65,6 +65,18 @@ jobs:
           mkdir -p storage/framework/views
           chmod -R 775 storage bootstrap/cache || true
 
+      # ----------------- PREPARE FOR CPANEL (INDEX IN ROOT) -----------------
+      - name: 🚀 Prepare public files for root directory (cPanel layout)
+        run: |
+          cp public/index.php ./index.php
+          cp .htaccess.cpanel ./.htaccess
+          cp -r public/build ./build
+          cp -r public/images ./images
+          cp public/favicon.ico ./favicon.ico || true
+          cp public/robots.txt ./robots.txt || true
+          # Modify paths in the root index.php
+          sed -i "s|__DIR__.'/../|__DIR__.'/|g" index.php
+
       # ----------------- FTP DEPLOY -----------------
       - name: 🚀 Deploy via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
@@ -89,3 +101,5 @@ jobs:
             **/README.md
             **/.editorconfig
             **/.dockerignore
+            **/public/**
+            **/.htaccess.cpanel

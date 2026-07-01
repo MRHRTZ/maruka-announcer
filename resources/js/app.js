@@ -270,6 +270,12 @@ function resumePlaybackState() {
                     window.Maruka.isSongPlaying = true;
                     window.ytPlayer.loadVideoById(state.nowPlayingItem.ytmusic_id, startSec);
                     window.ytPlayer.playVideo();
+
+                    // Programmatically click tab queue to show playing song
+                    const tQ = document.getElementById('tab-queue');
+                    if (tQ && typeof tQ.click === 'function') {
+                        tQ.click();
+                    }
                 } else {
                     window.Maruka.isSongPlaying = false;
                     window.ytPlayer.cueVideoById(state.nowPlayingItem.ytmusic_id, startSec);
@@ -1551,6 +1557,31 @@ window.initPageSpecificElements = function () {
     if (tabPlaylists) tabPlaylists.addEventListener('click', () => setActiveTab('tab-playlists'));
     if (tabQueue) tabQueue.addEventListener('click', () => setActiveTab('tab-queue'));
     if (tabSoundboard) tabSoundboard.addEventListener('click', () => setActiveTab('tab-soundboard'));
+
+    // Conditionally default active tab based on audio playback status
+    if (tabSearch && tabQueue) {
+        let playing = false;
+        if (isAudioPlaying()) {
+            playing = true;
+        } else {
+            // Check sessionStorage saved state in case the player is still initializing
+            const saved = sessionStorage.getItem('maruka_playback_state');
+            if (saved) {
+                try {
+                    const state = JSON.parse(saved);
+                    if (state && state.isPlaying && (Date.now() - state.timestamp <= 2 * 3600 * 1000)) {
+                        playing = true;
+                    }
+                } catch (e) {}
+            }
+        }
+
+        if (playing) {
+            setActiveTab('tab-queue');
+        } else {
+            setActiveTab('tab-search');
+        }
+    }
 
     // Search inputs trigger
     const searchTrigger = document.getElementById('btn-search-trigger');

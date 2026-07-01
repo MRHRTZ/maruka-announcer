@@ -94,6 +94,7 @@ class OwnerController extends Controller
             'subscription_price_yearly' => 'required|numeric|min:0',
             'subscription_price_permanent' => 'required|numeric|min:0',
             'admin_whatsapp_number' => 'required|string|max:20',
+            'owner_email' => 'required|email|max:255',
             'invoice_due_days' => 'required|integer|min:1|max:30',
             'payment_note' => 'nullable|string|max:1000',
             'bank_1_name' => 'nullable|string|max:255',
