@@ -7,9 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AnnouncerAudio extends Model
 {
+    use \App\Tenancy\BelongsToStation;
+
     protected $table = 'announcer_audios';
 
     protected $fillable = [
+        'station_id',
         'type',
         'name',
         'file_name',

@@ -8,12 +8,11 @@ use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        $this->app->singleton(\App\Tenancy\TenantManager::class, function ($app) {
+            return new \App\Tenancy\TenantManager();
+        });
     }
 
     /**
@@ -21,8 +20,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        if (request()->secure() || config('app.env') === 'production') {
-            URL::forceScheme('https');
-        }
+        // if (config('app.env') === 'production') {
+            // URL::forceScheme('https');
+        // }
     }
 }

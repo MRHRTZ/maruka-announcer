@@ -44,6 +44,12 @@ class DashboardController extends Controller
         $queueData = $this->queueService->getQueueDetails($user);
         $soundboards = $this->soundboardService->getSoundboards();
         $safeMode = $this->settingsService->isSafeModeEnabled();
+        $theme = $this->settingsService->getTheme();
+        $voice = $this->settingsService->getAnnouncerVoice();
+
+        $station = $user->station;
+        $invoices = $station ? \App\Models\Invoice::where('station_id', $station->id)->latest()->get() : collect();
+        $activeSubscription = $station ? $station->subscriptions()->where('status', 'ACTIVE')->first() : null;
 
         return view('dashboard', compact(
             'startAnnouncer',
@@ -52,7 +58,12 @@ class DashboardController extends Controller
             'playlists',
             'queueData',
             'soundboards',
-            'safeMode'
+            'safeMode',
+            'theme',
+            'voice',
+            'station',
+            'invoices',
+            'activeSubscription'
         ));
     }
 }

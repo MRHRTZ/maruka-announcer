@@ -8,7 +8,10 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class AudioHistory extends Model
 {
+    use \App\Tenancy\BelongsToStation;
+
     protected $fillable = [
+        'station_id',
         'user_id',
         'audio_type',
         'audio_name',

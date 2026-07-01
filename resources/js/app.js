@@ -1472,6 +1472,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Render initial lock states
     updateLockUI();
+
+    // Start geofence grace monitor for non-owner users
+    initGeofenceGraceMonitor();
+
+    // Start local countdown badge for geofence expiry
+    refreshGeofenceCountdownFromStorage();
+    startGeofenceCountdownTicker();
 });
 
 window.togglePlayPause = function () {
@@ -1585,6 +1592,302 @@ window.showToast = function (title, message, type = 'info') {
 
     autoRemoveTimeout = setTimeout(dismissToast, 4000);
 };
+
+function formatGeofenceRemaining(seconds) {
+    const safe = Math.max(0, Number(seconds) || 0);
+    const h = Math.floor(safe / 3600);
+    const m = Math.floor((safe % 3600) / 60);
+    const s = safe % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function submitLogoutViaForm() {
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/logout';
+
+    const csrf = document.createElement('input');
+    csrf.type = 'hidden';
+    csrf.name = '_token';
+    csrf.value = token;
+
+    form.appendChild(csrf);
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function getGeofenceStorageKey(suffix = 'deadline') {
+    const stationId = Number(window.Maruka?.stationId || 0);
+    if (!stationId) return null;
+    return `maruka_geofence_${suffix}_${stationId}`;
+}
+
+function getGeofenceDeadlineMs() {
+    const key = getGeofenceStorageKey();
+    if (!key) return null;
+
+    const value = localStorage.getItem(key);
+    if (!value) return null;
+
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function setGeofenceDeadlineMs(deadlineMs) {
+    const key = getGeofenceStorageKey();
+    if (!key) return;
+    localStorage.setItem(key, String(deadlineMs));
+}
+
+function clearGeofenceDeadlineMs() {
+    const key = getGeofenceStorageKey();
+    if (!key) return;
+    localStorage.removeItem(key);
+}
+
+function clearGeofenceRedirectFlag() {
+    const key = getGeofenceStorageKey('redirected');
+    if (!key) return;
+    localStorage.removeItem(key);
+}
+
+function updateGeofenceCountdownBadge(remainingSeconds) {
+    const badge = document.getElementById('geofence-countdown-badge');
+    if (!badge) return;
+
+    const safeSeconds = Math.max(0, Math.floor(Number(remainingSeconds) || 0));
+    if (!safeSeconds) {
+        badge.textContent = '';
+        badge.className = 'hidden items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/10 border border-rose-500/30 text-rose-300';
+        return;
+    }
+
+    badge.textContent = `Expired dalam ${formatGeofenceRemaining(safeSeconds)}`;
+    badge.className = safeSeconds <= 300
+        ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/15 border border-rose-500/40 text-rose-200'
+        : 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/10 border border-amber-500/30 text-amber-300';
+}
+
+function syncGeofenceDeadlineFromSeconds(remainingSeconds) {
+    const safeSeconds = Math.max(0, Math.floor(Number(remainingSeconds) || 0));
+    if (!safeSeconds) {
+        clearGeofenceDeadlineMs();
+        clearGeofenceRedirectFlag();
+        updateGeofenceCountdownBadge(0);
+        return;
+    }
+
+    clearGeofenceRedirectFlag();
+    setGeofenceDeadlineMs(Date.now() + (safeSeconds * 1000));
+    updateGeofenceCountdownBadge(safeSeconds);
+}
+
+function ensureGeofenceDeadlineFromSeconds(remainingSeconds) {
+    const existingDeadlineMs = getGeofenceDeadlineMs();
+    if (existingDeadlineMs && existingDeadlineMs > Date.now()) {
+        updateGeofenceCountdownBadge(Math.ceil((existingDeadlineMs - Date.now()) / 1000));
+        return;
+    }
+
+    syncGeofenceDeadlineFromSeconds(remainingSeconds);
+}
+
+function scheduleGeofenceVerifyRedirect() {
+    const currentPath = window.location.pathname.replace(/\/+$/, '');
+    if (currentPath === '/geofence/verify') return;
+
+    const redirectFlagKey = getGeofenceStorageKey('redirected');
+    if (redirectFlagKey && localStorage.getItem(redirectFlagKey) === '1') return;
+
+    if (redirectFlagKey) {
+        localStorage.setItem(redirectFlagKey, '1');
+    }
+
+    window.location.href = '/geofence/verify?expired=1';
+}
+
+function startGeofenceCountdownTicker() {
+    if (!window.Maruka || !window.Maruka.role) return;
+
+    const role = String(window.Maruka.role).toLowerCase();
+    if (role === 'owner') return;
+
+    if (!getGeofenceStorageKey()) return;
+
+    const tick = () => {
+        const deadlineMs = getGeofenceDeadlineMs();
+        if (!deadlineMs) {
+            updateGeofenceCountdownBadge(0);
+            return;
+        }
+
+        const remainingSeconds = Math.ceil((deadlineMs - Date.now()) / 1000);
+
+        if (remainingSeconds <= 0) {
+            updateGeofenceCountdownBadge(0);
+            scheduleGeofenceVerifyRedirect();
+            return;
+        }
+
+        updateGeofenceCountdownBadge(remainingSeconds);
+    };
+
+    tick();
+    setInterval(tick, 1000);
+}
+
+function refreshGeofenceCountdownFromStorage() {
+    const deadlineMs = getGeofenceDeadlineMs();
+    if (!deadlineMs) {
+        updateGeofenceCountdownBadge(0);
+        return;
+    }
+
+    const remainingSeconds = Math.ceil((deadlineMs - Date.now()) / 1000);
+    if (remainingSeconds <= 0) {
+        updateGeofenceCountdownBadge(0);
+        scheduleGeofenceVerifyRedirect();
+        return;
+    }
+
+    updateGeofenceCountdownBadge(remainingSeconds);
+}
+
+window.__geofenceModalState = {
+    forced: false,
+};
+window.__geofencePermissionWarned = false;
+
+function showGeofenceModal({ title, message, remainingSeconds = null, forced = false }) {
+    const modal = document.getElementById('global-geofence-modal');
+    const titleEl = document.getElementById('global-geofence-title');
+    const msgEl = document.getElementById('global-geofence-message');
+    const countdownEl = document.getElementById('global-geofence-countdown');
+    const okBtn = document.getElementById('global-geofence-ok');
+
+    if (!modal || !titleEl || !msgEl || !countdownEl || !okBtn) return;
+
+    window.__geofenceModalState.forced = forced;
+    titleEl.innerText = title || 'Status Geofence';
+    msgEl.innerText = message || '';
+
+    if (remainingSeconds === null || remainingSeconds === undefined) {
+        countdownEl.innerText = forced
+            ? 'Batas toleransi telah habis.'
+            : 'Anda masih dalam masa toleransi geofence.';
+    } else {
+        countdownEl.innerText = forced
+            ? 'Batas toleransi telah habis.'
+            : `Sisa waktu toleransi sebelum logout otomatis: ${formatGeofenceRemaining(remainingSeconds)}`;
+    }
+
+    if (remainingSeconds !== null && remainingSeconds !== undefined) {
+        updateGeofenceCountdownBadge(remainingSeconds);
+    }
+
+    okBtn.innerText = forced ? 'Oke, Logout Sekarang' : 'Oke, Saya Mengerti';
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function hideGeofenceModal() {
+    const modal = document.getElementById('global-geofence-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    window.__geofenceModalState.forced = false;
+}
+
+function initGeofenceGraceMonitor() {
+    if (!window.Maruka || !window.Maruka.role) return;
+
+    const role = String(window.Maruka.role).toLowerCase();
+    if (role === 'owner') return;
+
+    const modal = document.getElementById('global-geofence-modal');
+    const okBtn = document.getElementById('global-geofence-ok');
+
+    if (!modal || !okBtn) return;
+    if (!navigator.geolocation) return;
+
+    okBtn.addEventListener('click', function () {
+        if (window.__geofenceModalState.forced) {
+            submitLogoutViaForm();
+            return;
+        }
+
+        hideGeofenceModal();
+    });
+
+    const checkStatus = () => {
+        navigator.geolocation.getCurrentPosition(
+            function (position) {
+                axios.post('/geofence/status', {
+                    latitude: position.coords.latitude,
+                    longitude: position.coords.longitude,
+                })
+                    .then((res) => {
+                        const data = res.data || {};
+                        if (data.inside) {
+                            hideGeofenceModal();
+                            window.__geofencePermissionWarned = false;
+                            clearGeofenceDeadlineMs();
+                            clearGeofenceRedirectFlag();
+                            updateGeofenceCountdownBadge(0);
+                            return;
+                        }
+
+                        ensureGeofenceDeadlineFromSeconds(data.remaining_seconds ?? (Number(window.Maruka?.geofenceGraceMinutes || 60) * 60));
+
+                        showGeofenceModal({
+                            title: 'Anda di luar area stasiun',
+                            message: data.message || 'Silakan kembali ke area stasiun.',
+                            remainingSeconds: data.remaining_seconds,
+                            forced: !!data.requires_logout,
+                        });
+                    })
+                    .catch((err) => {
+                        const status = err?.response?.status;
+                        const data = err?.response?.data || {};
+
+                        if (status === 403 && data.requires_logout) {
+                            syncGeofenceDeadlineFromSeconds(data.remaining_seconds ?? 0);
+                            showGeofenceModal({
+                                title: 'Sesi Operasional Akan Diakhiri',
+                                message: data.message || 'Batas toleransi geofence telah habis.',
+                                remainingSeconds: data.remaining_seconds,
+                                forced: true,
+                            });
+                        }
+                    });
+            },
+            function () {
+                if (window.__geofencePermissionWarned) return;
+
+                const graceMinutes = Number(window.Maruka?.geofenceGraceMinutes || 60);
+                ensureGeofenceDeadlineFromSeconds(graceMinutes * 60);
+                showGeofenceModal({
+                    title: 'Izin GPS Diperlukan',
+                    message: `Sistem membutuhkan akses lokasi untuk verifikasi geofence. Jika belum diverifikasi, sesi akan berakhir otomatis dalam ${graceMinutes} menit.`,
+                    remainingSeconds: Math.max(60, graceMinutes * 60),
+                    forced: false,
+                });
+                window.__geofencePermissionWarned = true;
+            },
+            {
+                enableHighAccuracy: false,
+                timeout: 10000,
+                maximumAge: 30000,
+            }
+        );
+    };
+
+    // Initial check + periodic check every 60 seconds
+    checkStatus();
+    setInterval(checkStatus, 60000);
+}
 
 // 10. Prevent audio from pausing when window/tab is closed or navigated away
 // This ensures music continues playing even if the user closes the browser tab

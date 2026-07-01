@@ -9,7 +9,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Queue extends Model
 {
+    use \App\Tenancy\BelongsToStation;
+
     protected $fillable = [
+        'station_id',
         'name',
         'created_by',
         'is_active',
