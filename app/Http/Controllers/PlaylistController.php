@@ -25,9 +25,9 @@ class PlaylistController extends Controller
         $user = Auth::user();
         $playlists = $this->playlistService->getPlaylists($user);
         
-        if ($request->wantsJson()) {
-            return response()->json($playlists);
-        }
+        // if ($request->wantsJson()) {
+        //     return response()->json($playlists);
+        // }
         
         return view('playlists', compact('playlists'));
     }

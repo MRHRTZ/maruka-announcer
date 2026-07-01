@@ -26,9 +26,11 @@ class BugReportController extends Controller
     {
         $user = Auth::user();
         if ($user->isOwner()) {
+            // Owner can see all bug reports
             $bugReports = BugReport::with(['station', 'user'])->latest()->paginate(15);
         } else {
-            $bugReports = BugReport::where('station_id', $user->station_id)->with('user')->latest()->paginate(15);
+            // Non-owner roles only see the reports they submitted
+            $bugReports = BugReport::where('user_id', $user->id)->with(['station', 'user'])->latest()->paginate(15);
         }
 
         return view('bugs.index', compact('bugReports'));

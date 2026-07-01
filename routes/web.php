@@ -58,6 +58,10 @@ Route::middleware(['auth'])->group(function () {
     // Business Control Center (Owner Only)
     Route::middleware(['role:OWNER'])->prefix('owner')->name('owner.')->group(function () {
         Route::get('/', [OwnerController::class, 'dashboard'])->name('dashboard');
+
+        // Platform settings
+        Route::get('/settings', [OwnerController::class, 'settings'])->name('settings');
+        Route::post('/settings', [OwnerController::class, 'updateSettings'])->name('settings.update');
         
         // Stations CRUD
         Route::get('/stations', [OwnerController::class, 'stations'])->name('stations');

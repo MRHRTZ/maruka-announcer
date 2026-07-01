@@ -176,9 +176,9 @@ class AuthController extends Controller
         $stationData = [
             'name' => $request->station_name,
             'code' => $request->station_code,
-            'license_status' => $request->subscription_plan === 'PERMANENT' ? 'INACTIVE' : 'ACTIVE', // Active for online payment, inactive for permanent approval
+            'license_status' => 'INACTIVE',
             'subscription_plan' => $request->subscription_plan,
-            'license_expired_at' => $request->subscription_plan === 'PERMANENT' ? null : now()->addDays(7), // 7-day trial before payment is captured
+            'license_expired_at' => null,
             'address' => $request->address,
             'latitude' => $request->latitude,
             'longitude' => $request->longitude,
@@ -197,6 +197,10 @@ class AuthController extends Controller
             'email' => $request->admin_email,
             'password' => Hash::make($request->admin_password),
         ]);
+
+        // Generate the initial invoice for manual billing
+        $invoiceService = app(\App\Services\InvoiceService::class);
+        $invoiceService->createInvoiceForStation($station, $request->subscription_plan, $adminUser);
 
         // Log action
         $this->auditLogService->log('Station Registration', "Mendaftarkan stasiun {$station->name} dan admin {$adminUser->username}.", $station->id);

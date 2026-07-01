@@ -2,12 +2,32 @@ import './bootstrap';
 
 // Global Playback & State Coordinator
 window.ytPlayer = null;
-window.activeAudioObj = null; // HTML5 Audio instance for announcer/soundboard
-window.activeAudioType = null; // 'SONG' or 'SOUNDBOARD' or 'ANNOUNCER'
-window.pausedSongByAnnouncer = false;
-window.nowPlayingItem = null; // Queue item metadata
 window.Maruka = window.Maruka || {};
 window.Maruka.stopAndClearOnEnd = false;
+window.Maruka.isSongPlaying = false;
+window.Maruka.isLoopActive = false;
+window.Maruka.activeAudioObj = null;
+window.Maruka.activeAudioType = null;
+window.Maruka.pausedSongByAnnouncer = false;
+window.Maruka.nowPlayingItem = null;
+
+// Map legacy globals to window.Maruka properties via getters/setters
+Object.defineProperty(window, 'activeAudioObj', {
+    get() { return window.Maruka.activeAudioObj; },
+    set(val) { window.Maruka.activeAudioObj = val; }
+});
+Object.defineProperty(window, 'activeAudioType', {
+    get() { return window.Maruka.activeAudioType; },
+    set(val) { window.Maruka.activeAudioType = val; }
+});
+Object.defineProperty(window, 'pausedSongByAnnouncer', {
+    get() { return window.Maruka.pausedSongByAnnouncer; },
+    set(val) { window.Maruka.pausedSongByAnnouncer = val; }
+});
+Object.defineProperty(window, 'nowPlayingItem', {
+    get() { return window.Maruka.nowPlayingItem; },
+    set(val) { window.Maruka.nowPlayingItem = val; }
+});
 
 function isAudioPlaying() {
     if (window.Maruka && window.Maruka.isSongPlaying) return true;
@@ -76,13 +96,31 @@ function syncDeckDot(state) {
 
 // 1. YouTube Player API Setup
 window.initYoutubePlayerAPI = function () {
-    if (window.YT) return; // already loaded
+    // If YT is already loaded and YT.Player is available, but ytPlayer is not created yet
+    if (window.YT && typeof window.YT.Player === 'function') {
+        if (!window.ytPlayer) {
+            console.log('YouTube API already loaded, initializing player immediately.');
+            if (typeof window.onYouTubeIframeAPIReady === 'function') {
+                window.onYouTubeIframeAPIReady();
+            }
+        }
+        return;
+    }
+
+    // If script is already injecting or loaded, do not inject again
+    if (document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+        return;
+    }
 
     // Inject YT Player script
     const tag = document.createElement('script');
     tag.src = "https://www.youtube.com/iframe_api";
     const firstScriptTag = document.getElementsByTagName('script')[0];
-    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    if (firstScriptTag && firstScriptTag.parentNode) {
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    } else {
+        document.head.appendChild(tag);
+    }
 };
 
 window.onYouTubeIframeAPIReady = function () {
@@ -133,8 +171,113 @@ function onPlayerReady(event) {
     if (slider) {
         window.ytPlayer.setVolume(slider.value);
     }
-    if (window.nowPlayingItem && window.nowPlayingItem.ytmusic_id && typeof window.ytPlayer.cueVideoById === 'function') {
-        window.ytPlayer.cueVideoById(window.nowPlayingItem.ytmusic_id);
+    
+    // Check if we have a saved state to restore from sessionStorage
+    resumePlaybackState();
+}
+
+function savePlaybackState() {
+    if (!window.nowPlayingItem) {
+        sessionStorage.removeItem('maruka_playback_state');
+        return;
+    }
+
+    let currentTime = 0;
+    let isPlaying = false;
+
+    if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function') {
+        currentTime = window.ytPlayer.getCurrentTime();
+        const state = window.ytPlayer.getPlayerState();
+        isPlaying = (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING);
+    } else if (window.activeAudioObj) {
+        currentTime = window.activeAudioObj.currentTime;
+        isPlaying = !window.activeAudioObj.paused;
+    }
+
+    const stateToSave = {
+        nowPlayingItem: window.nowPlayingItem,
+        activeAudioType: window.activeAudioType,
+        currentTime: currentTime,
+        isPlaying: isPlaying,
+        timestamp: Date.now()
+    };
+
+    sessionStorage.setItem('maruka_playback_state', JSON.stringify(stateToSave));
+}
+
+function updatePlayerUIWithTrack(track) {
+    safeSetText('player-title', track.title);
+    safeSetText('player-artist', track.artist);
+    safeSetSrc('player-thumb', track.thumbnail || '/images/default-album.png');
+    safeSetText('player-time-total', formatDuration(track.duration));
+}
+
+function syncPlayPauseButtonState(isPlaying) {
+    const playIcon = document.getElementById('player-play-icon');
+    if (playIcon) {
+        if (isPlaying) {
+            playIcon.className = 'fa-solid fa-pause text-lg';
+            safeSetText('indicator-deck-type', 'DECK PLAYING');
+            safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-emerald-950 text-emerald-450 border border-emerald-900 tracking-wider');
+            syncDeckDot('PLAYING');
+        } else {
+            playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+            safeSetText('indicator-deck-type', 'DECK PAUSED');
+            safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+            syncDeckDot('PAUSED');
+        }
+    }
+}
+
+function resumePlaybackState() {
+    const saved = sessionStorage.getItem('maruka_playback_state');
+    if (!saved) {
+        if (window.nowPlayingItem && window.nowPlayingItem.ytmusic_id && typeof window.ytPlayer.cueVideoById === 'function') {
+            window.ytPlayer.cueVideoById(window.nowPlayingItem.ytmusic_id);
+        }
+        return;
+    }
+
+    try {
+        const state = JSON.parse(saved);
+        if (!state || !state.nowPlayingItem) {
+            if (window.nowPlayingItem && window.nowPlayingItem.ytmusic_id && typeof window.ytPlayer.cueVideoById === 'function') {
+                window.ytPlayer.cueVideoById(window.nowPlayingItem.ytmusic_id);
+            }
+            return;
+        }
+
+        // Verify if it is recent (e.g. 2 hours)
+        if (Date.now() - state.timestamp > 2 * 3600 * 1000) {
+            sessionStorage.removeItem('maruka_playback_state');
+            if (window.nowPlayingItem && window.nowPlayingItem.ytmusic_id && typeof window.ytPlayer.cueVideoById === 'function') {
+                window.ytPlayer.cueVideoById(window.nowPlayingItem.ytmusic_id);
+            }
+            return;
+        }
+
+        window.nowPlayingItem = state.nowPlayingItem;
+        window.activeAudioType = state.activeAudioType;
+
+        // Update player UI
+        updatePlayerUIWithTrack(window.nowPlayingItem);
+        syncPlayPauseButtonState(state.isPlaying);
+
+        if (state.activeAudioType === 'SONG') {
+            if (window.ytPlayer && typeof window.ytPlayer.cueVideoById === 'function') {
+                const startSec = Math.round(state.currentTime || 0);
+                if (state.isPlaying) {
+                    window.Maruka.isSongPlaying = true;
+                    window.ytPlayer.loadVideoById(state.nowPlayingItem.ytmusic_id, startSec);
+                    window.ytPlayer.playVideo();
+                } else {
+                    window.Maruka.isSongPlaying = false;
+                    window.ytPlayer.cueVideoById(state.nowPlayingItem.ytmusic_id, startSec);
+                }
+            }
+        }
+    } catch (e) {
+        console.error("Failed to resume playback state:", e);
     }
 }
 
@@ -152,6 +295,8 @@ function onPlayerStateChange(event) {
         safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-emerald-950 text-emerald-450 border border-emerald-900 tracking-wider');
         syncDeckDot('PLAYING');
         loadQueueDetails();
+        // Ensure queue control buttons (stop on end) reflect current playing state immediately
+        try { updateQueueControlButtons(); } catch (e) { /* ignore */ }
     } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.BUFFERING) {
         window.Maruka.isSongPlaying = false;
         if (playIcon) {
@@ -171,7 +316,19 @@ function onPlayerStateChange(event) {
         } else if (window.Maruka.stopAndClearOnEnd) {
             triggerStopOnEnd();
         } else {
-            playNextSong();
+            const currentItem = window.nowPlayingItem;
+            if (currentItem && currentItem.id) {
+                axios.post(`/api/queue/${currentItem.id}/played`)
+                    .then(() => {
+                        loadQueueDetails();
+                        playNextSong();
+                    })
+                    .catch(() => {
+                        playNextSong();
+                    });
+            } else {
+                playNextSong();
+            }
         }
     }
 }
@@ -244,8 +401,64 @@ window.playWebAudio = function (filePath, type, name) {
     safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-indigo-950 text-indigo-400 border border-indigo-900 tracking-wider');
     syncDeckDot('PLAYING');
 
+    // Immediately reset times to prevent duration sticking
+    safeSetText('player-time-total', '00:00');
+    safeSetText('player-time-current', '00:00');
+    safeSetStyleWidth('player-progress-bar', '0%');
+
     window.activeAudioObj.addEventListener('loadedmetadata', function () {
         safeSetText('player-time-total', formatDuration(Math.round(window.activeAudioObj.duration)));
+    });
+
+    window.activeAudioObj.addEventListener('error', function (err) {
+        console.error("Audio failed to load:", err);
+        showToast('Playback Error', 'Failed to load announcement clip.', 'warning');
+        
+        // Restore deck state
+        if (window.pausedSongByAnnouncer) {
+            if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
+                window.ytPlayer.playVideo();
+            }
+            window.pausedSongByAnnouncer = false;
+            window.activeAudioType = 'SONG';
+
+            if (window.nowPlayingItem) {
+                safeSetText('player-title', window.nowPlayingItem.title);
+                safeSetText('player-artist', window.nowPlayingItem.artist);
+                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
+            }
+        } else {
+            if (window.nowPlayingItem) {
+                window.activeAudioType = 'SONG';
+                safeSetText('player-title', window.nowPlayingItem.title);
+                safeSetText('player-artist', window.nowPlayingItem.artist);
+                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
+                safeSetText('indicator-deck-type', 'DECK LOADED');
+                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                syncDeckDot('LOADED');
+
+                const playIcon = document.getElementById('player-play-icon');
+                if (playIcon) {
+                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                }
+            } else {
+                safeSetText('player-title', 'Not Playing');
+                safeSetText('player-artist', 'No track in active deck');
+                safeSetSrc('player-thumb', '/images/default-album.png');
+                safeSetText('indicator-deck-type', 'DECK EMPTY');
+                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                syncDeckDot('EMPTY');
+
+                const playIcon = document.getElementById('player-play-icon');
+                if (playIcon) {
+                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                }
+                window.activeAudioType = null;
+            }
+        }
+        loadQueueDetails();
     });
 
     window.activeAudioObj.addEventListener('ended', function () {
@@ -367,19 +580,17 @@ function updateQueueControlButtons() {
 
     if (stopEndBtn) {
         if (isPlaying) {
-            stopEndBtn.disabled = false;
             stopEndBtn.classList.remove('opacity-40', 'cursor-not-allowed');
             stopEndBtn.classList.add('hover:bg-slate-700');
             // If already active, keep active style
             if (window.Maruka.stopAndClearOnEnd) {
-                stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-rose-600 hover:bg-rose-500 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+                stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-rose-600 hover:bg-rose-500 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none pointer-events-auto';
             } else {
-                stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+                stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none pointer-events-auto';
             }
         } else {
-            stopEndBtn.disabled = true;
             window.Maruka.stopAndClearOnEnd = false;
-            stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none opacity-40 cursor-not-allowed';
+            stopEndBtn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none opacity-40 cursor-not-allowed pointer-events-auto';
         }
     }
 }
@@ -463,16 +674,19 @@ function triggerStopOnEnd() {
 
 window.toggleStopOnEnd = function () {
     const isPlaying = window.Maruka.isSongPlaying && window.activeAudioType === 'SONG' && window.nowPlayingItem !== null;
-    if (!isPlaying) return;
+    if (!isPlaying) {
+        showToast('Stop on End', 'Play music first to use Stop on End.', 'info');
+        return;
+    }
 
     window.Maruka.stopAndClearOnEnd = !window.Maruka.stopAndClearOnEnd;
     const btn = document.getElementById('player-stop-end-btn');
     if (btn) {
         if (window.Maruka.stopAndClearOnEnd) {
-            btn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-rose-600 hover:bg-rose-500 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+            btn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-rose-600 hover:bg-rose-500 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none pointer-events-auto';
             showToast('Stop on End', 'Playback will stop and advance to the next track when this song finishes.', 'warning');
         } else {
-            btn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none';
+            btn.className = 'w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none pointer-events-auto';
             showToast('Stop on End', 'Auto-stop on track completion disabled.', 'info');
         }
     }
@@ -674,32 +888,17 @@ window.removeQueueItem = function (id) {
 };
 
 window.playNextSong = function () {
-    const nextAction = () => {
-        axios.get('/api/queue')
-            .then(res => {
-                const data = res.data;
-                if (data.next_queue && data.next_queue.length > 0) {
-                    const nextItem = data.next_queue[0];
-                    playQueueItem(nextItem.id, nextItem.song.ytmusic_id, nextItem.song.title, nextItem.song.artist, nextItem.song.thumbnail, nextItem.song.duration);
-                } else {
-                    showToast('Queue Ended', 'No more tracks in the play queue.', 'info');
-                    stopAllPlayback();
-                }
-            });
-    };
-
-    if (window.nowPlayingItem && window.nowPlayingItem.id) {
-        axios.post(`/api/queue/${window.nowPlayingItem.id}/played`)
-            .then(() => {
-                loadQueueDetails();
-                nextAction();
-            })
-            .catch(() => {
-                nextAction();
-            });
-    } else {
-        nextAction();
-    }
+    axios.get('/api/queue')
+        .then(res => {
+            const data = res.data;
+            if (data.next_queue && data.next_queue.length > 0) {
+                const nextItem = data.next_queue[0];
+                playQueueItem(nextItem.id, nextItem.song.ytmusic_id, nextItem.song.title, nextItem.song.artist, nextItem.song.thumbnail, nextItem.song.duration);
+            } else {
+                showToast('Queue Ended', 'No more tracks in the play queue.', 'info');
+                stopAllPlayback();
+            }
+        });
 };
 
 window.playPreviousSong = function () {
@@ -1063,7 +1262,7 @@ setInterval(function () {
     let total = 0;
     let percent = 0;
 
-    if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function' && window.Maruka.isSongPlaying) {
+    if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function') {
         current = Math.round(window.ytPlayer.getCurrentTime());
         total = Math.round(window.ytPlayer.getDuration());
         if (total > 0) {
@@ -1085,20 +1284,408 @@ setInterval(function () {
 
         safeSetText('player-time-current', formatDuration(current));
         safeSetStyleWidth('player-progress-bar', `${percent}%`);
-    } else if (window.activeAudioType && window.activeAudioType !== 'SONG' && window.activeAudioObj && !window.activeAudioObj.paused) {
+    } else if (window.activeAudioType && window.activeAudioType !== 'SONG' && window.activeAudioObj) {
         current = Math.round(window.activeAudioObj.currentTime);
-        total = Math.round(window.activeAudioObj.duration);
+        const durationVal = window.activeAudioObj.duration;
+        total = durationVal && !isNaN(durationVal) ? Math.round(durationVal) : 0;
         if (total > 0) {
             percent = (current / total) * 100;
             safeSetText('player-time-total', formatDuration(total));
+        } else {
+            percent = 0;
+            safeSetText('player-time-total', '00:00');
         }
 
         safeSetText('player-time-current', formatDuration(current));
         safeSetStyleWidth('player-progress-bar', `${percent}%`);
     }
+
+    // Periodically save state to sessionStorage
+    savePlaybackState();
 }, 1000);
 
-// Timeline scrubbing
+// Timeline scrubbin// --- PJAX SPA ROUTING ENGINE ---
+function executeScriptsSequentially(scripts, index = 0, callback) {
+    if (index >= scripts.length) {
+        if (callback) callback();
+        return;
+    }
+
+    const oldScript = scripts[index];
+    const newScript = document.createElement('script');
+
+    // Copy all attributes
+    Array.from(oldScript.attributes).forEach(attr => {
+        newScript.setAttribute(attr.name, attr.value);
+    });
+
+    // Copy text content
+    if (oldScript.innerHTML) {
+        newScript.appendChild(document.createTextNode(oldScript.innerHTML));
+    }
+
+    if (newScript.src) {
+        newScript.onload = () => {
+            executeScriptsSequentially(scripts, index + 1, callback);
+        };
+        newScript.onerror = () => {
+            console.error(`Failed to load script: ${newScript.src}`);
+            executeScriptsSequentially(scripts, index + 1, callback);
+        };
+        document.body.appendChild(newScript);
+    } else {
+        document.body.appendChild(newScript);
+        newScript.remove();
+        executeScriptsSequentially(scripts, index + 1, callback);
+    }
+}
+
+function updateSidebarActiveLink(path) {
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+
+    const links = sidebar.querySelectorAll('nav a');
+    links.forEach(link => {
+        const href = link.getAttribute('href');
+        if (!href) return;
+
+        let isMatch = false;
+        try {
+            const linkUrl = new URL(href, window.location.origin);
+            const linkPath = linkUrl.pathname.replace(/\/+$/, '');
+            const currentPath = path.replace(/\/+$/, '');
+
+            if (linkPath === '' && currentPath === '') {
+                isMatch = true;
+            } else if (linkPath !== '') {
+                if (currentPath === linkPath || currentPath.startsWith(linkPath + '/')) {
+                    isMatch = true;
+                }
+            }
+        } catch (e) {
+            if (href.includes(path)) isMatch = true;
+        }
+
+        const isOwnerLink = href.includes('/owner/');
+
+        if (isMatch) {
+            if (isOwnerLink) {
+                link.className = 'flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition bg-amber-600 text-white shadow-lg shadow-amber-500/20';
+            } else {
+                link.className = 'flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition bg-blue-600 text-white shadow-lg shadow-blue-500/20';
+            }
+        } else {
+            link.className = 'flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition text-slate-400 hover:bg-slate-800 hover:text-white';
+        }
+    });
+}
+
+function navigateToPath(url, pushState = true) {
+    const overlay = document.getElementById('global-loading-overlay');
+    if (overlay) {
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+    }
+
+    axios.get(url)
+        .then(res => {
+            const html = res.data;
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+
+            const newContent = doc.getElementById('main-content-container');
+            const newTitle = doc.getElementById('header-page-title');
+            const docTitle = doc.querySelector('title');
+
+            const currentContainer = document.getElementById('main-content-container');
+            if (newContent && currentContainer) {
+                currentContainer.innerHTML = newContent.innerHTML;
+            }
+
+            if (newTitle) {
+                safeSetText('header-page-title', newTitle.innerText);
+            }
+            if (docTitle) {
+                document.title = docTitle.innerText;
+            }
+
+            // Sync sidebar links active status
+            const path = new URL(url).pathname;
+            updateSidebarActiveLink(path);
+
+            if (pushState) {
+                history.pushState(null, '', url);
+            }
+
+            // Close sidebar on mobile
+            const sidebar = document.getElementById('sidebar');
+            const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            if (sidebar && sidebarBackdrop) {
+                sidebar.classList.add('-translate-x-full');
+                sidebarBackdrop.classList.add('hidden');
+            }
+
+            // Extract and run scripts inside the new content container
+            if (newContent) {
+                const scripts = Array.from(newContent.querySelectorAll('script'));
+                const originalDocAddEventListener = document.addEventListener;
+                const originalWinAddEventListener = window.addEventListener;
+
+                document.addEventListener = function (type, listener, options) {
+                    if (type === 'DOMContentLoaded') {
+                        try { listener(); } catch (e) { console.error(e); }
+                    } else {
+                        originalDocAddEventListener.call(document, type, listener, options);
+                    }
+                };
+
+                window.addEventListener = function (type, listener, options) {
+                    if (type === 'load') {
+                        try { listener(); } catch (e) { console.error(e); }
+                    } else {
+                        originalWinAddEventListener.call(window, type, listener, options);
+                    }
+                };
+
+                executeScriptsSequentially(scripts, 0, () => {
+                    document.addEventListener = originalDocAddEventListener;
+                    window.addEventListener = originalWinAddEventListener;
+
+                    window.initPageSpecificElements();
+
+                    if (window.loadQueueDetails) {
+                        window.loadQueueDetails();
+                    }
+
+                    if (overlay) {
+                        overlay.classList.add('hidden');
+                        overlay.classList.remove('flex');
+                    }
+                });
+            } else {
+                window.initPageSpecificElements();
+                if (window.loadQueueDetails) {
+                    window.loadQueueDetails();
+                }
+                if (overlay) {
+                    overlay.classList.add('hidden');
+                    overlay.classList.remove('flex');
+                }
+            }
+        })
+        .catch(err => {
+            console.error('PJAX Navigation Error:', err);
+            window.location.href = url;
+        });
+}
+
+function initPJAX() {
+    document.addEventListener('click', function (e) {
+        const link = e.target.closest('a');
+        if (!link) return;
+
+        if (link.target === '_blank') return;
+
+        const url = link.href;
+        if (!url) return;
+
+        // Skip non-HTTP links (e.g. mailto, tel)
+        if (!url.startsWith('http://') && !url.startsWith('https://')) return;
+
+        if (new URL(url).origin !== window.location.origin) return;
+
+        const path = new URL(url).pathname;
+
+        // Skip system paths that require full reloads
+        if (
+            path.startsWith('/logout') ||
+            path.startsWith('/login') ||
+            path.startsWith('/geofence/verify') ||
+            path.includes('/download/') ||
+            path.includes('/export/')
+        ) {
+            return;
+        }
+
+        e.preventDefault();
+        navigateToPath(url, true);
+    });
+
+    window.addEventListener('popstate', function () {
+        navigateToPath(window.location.href, false);
+    });
+}
+
+// --- PAGE-SPECIFIC INITIALIZATION ---
+window.initPageSpecificElements = function () {
+    // Tab selectors (Search, Playlists, Queue on dashboard)
+    const tabSearch = document.getElementById('tab-search');
+    const tabPlaylists = document.getElementById('tab-playlists');
+    const tabQueue = document.getElementById('tab-queue');
+    const tabSoundboard = document.getElementById('tab-soundboard');
+
+    function setActiveTab(activeTabId) {
+        const tabs = [
+            { btn: tabSearch, content: 'content-search' },
+            { btn: tabPlaylists, content: 'content-playlists' },
+            { btn: tabQueue, content: 'content-queue' },
+            { btn: tabSoundboard, content: 'content-soundboard' }
+        ];
+
+        tabs.forEach(tab => {
+            if (tab.btn) {
+                if (tab.btn.id === activeTabId) {
+                    tab.btn.className = 'px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl transition bg-blue-600 text-white shadow-lg shadow-blue-500/10 shrink-0';
+                    const el = document.getElementById(tab.content);
+                    if (el) el.classList.remove('hidden');
+                } else {
+                    tab.btn.className = 'px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0';
+                    const el = document.getElementById(tab.content);
+                    if (el) el.classList.add('hidden');
+                }
+            }
+        });
+    }
+
+    if (tabSearch) tabSearch.addEventListener('click', () => setActiveTab('tab-search'));
+    if (tabPlaylists) tabPlaylists.addEventListener('click', () => setActiveTab('tab-playlists'));
+    if (tabQueue) tabQueue.addEventListener('click', () => setActiveTab('tab-queue'));
+    if (tabSoundboard) tabSoundboard.addEventListener('click', () => setActiveTab('tab-soundboard'));
+
+    // Search inputs trigger
+    const searchTrigger = document.getElementById('btn-search-trigger');
+    if (searchTrigger) {
+        searchTrigger.addEventListener('click', function () {
+            searchSongs();
+        });
+    }
+
+    const searchInput = document.getElementById('input-search-song');
+    if (searchInput) {
+        searchInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                searchSongs();
+            }
+        });
+    }
+
+    // Soundboard categories dropdown filter
+    const soundboardFilter = document.getElementById('soundboard-category-filter');
+    if (soundboardFilter) {
+        soundboardFilter.addEventListener('change', function () {
+            const cat = this.value;
+            const grid = document.getElementById('soundboard-grid');
+            if (!grid) return;
+
+            grid.innerHTML = `<div class="col-span-full h-full flex items-center justify-center text-slate-500"><i class="fa-solid fa-spinner animate-spin text-lg mr-2"></i> Loading FX...</div>`;
+
+            axios.get(`/api/soundboard?category=${cat}`)
+                .then(res => {
+                    const soundboards = res.data;
+                    if (soundboards.length === 0) {
+                        grid.innerHTML = `
+                            <div class="col-span-full h-full flex flex-col items-center justify-center text-center p-4 text-slate-500">
+                                <i class="fa-solid fa-volume-xmark text-lg mb-1 text-slate-700"></i>
+                                <p class="text-xs font-semibold">No FX found.</p>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    let html = '';
+                    soundboards.forEach(board => {
+                        html += `
+                            <button onclick="triggerSoundboardFX(${board.id})" class="p-3 bg-slate-950 hover:bg-slate-850 border border-slate-850 hover:border-slate-750 text-left rounded-2xl flex items-center gap-3 transition select-none group focus:outline-none active:scale-[0.98]">
+                                <span class="w-8 h-8 rounded-lg bg-slate-900 group-hover:bg-blue-600/10 text-slate-400 group-hover:text-blue-400 flex items-center justify-center border border-slate-800 transition shrink-0">
+                                    <i class="fa-solid ${board.icon || 'fa-volume-high'} text-sm"></i>
+                                </span>
+                                <div class="overflow-hidden min-w-0">
+                                    <h4 class="text-xs font-bold text-slate-200 truncate leading-none mb-1">${board.name}</h4>
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">${board.category}</span>
+                                </div>
+                            </button>
+                        `;
+                    });
+                    grid.innerHTML = html;
+                });
+        });
+    }
+
+    // Clear queue button
+    const clearQueueBtn = document.getElementById('btn-clear-queue');
+    if (clearQueueBtn) {
+        clearQueueBtn.addEventListener('click', function () {
+            if (window.Maruka.safeMode && isAudioPlaying()) {
+                showToast('Safe Mode', 'Sweeping operations queue is disabled while audio is playing.', 'warning');
+                return;
+            }
+
+            // Also stop any currently playing music
+            stopAllPlayback();
+
+            axios.delete('/api/queue')
+                .then(() => {
+                    showToast('Swept', 'Queue inventory cleared and playback stopped.', 'success');
+                    loadQueueDetails();
+                })
+                .catch(() => {
+                    showToast('Error', 'Failed to clear queue.', 'danger');
+                });
+        });
+    }
+
+    // Add to Playlist modal cancel button
+    const modalCancelBtn = document.getElementById('modal-cancel-btn');
+    if (modalCancelBtn) {
+        modalCancelBtn.addEventListener('click', function () {
+            const addModal = document.getElementById('add-playlist-modal');
+            if (addModal) addModal.classList.add('hidden');
+        });
+    }
+
+    // Announcer buttons
+    const btnMulai = document.getElementById('btn-mulai');
+    if (btnMulai) {
+        btnMulai.addEventListener('click', function () {
+            triggerAnnouncer('START_ANNOUNCE');
+        });
+    }
+    const btnSelesai = document.getElementById('btn-selesai');
+    if (btnSelesai) {
+        btnSelesai.addEventListener('click', function () {
+            triggerAnnouncer('END_ANNOUNCE');
+        });
+    }
+    const btnKeberangkatan = document.getElementById('btn-keberangkatan');
+    if (btnKeberangkatan) {
+        btnKeberangkatan.addEventListener('click', function () {
+            triggerAnnouncer('DEPARTURE');
+        });
+    }
+    const btnEmergency = document.getElementById('btn-emergency');
+    if (btnEmergency) {
+        btnEmergency.addEventListener('click', function () {
+            triggerEmergencyStop();
+        });
+    }
+
+    // Sync settings page checkbox status
+    const checkbox = document.getElementById('safe_mode_checkbox');
+    if (checkbox) {
+        checkbox.checked = window.Maruka.safeMode;
+    }
+};
+
+// Soundboard play click (from dashboard)
+window.triggerSoundboardFX = function (id) {
+    axios.post(`/api/soundboard/${id}/play`)
+        .then(res => {
+            showToast('Triggered', `Playing soundboard FX ${res.data.name}.`, 'success');
+            playWebAudio(res.data.file_path, 'SOUNDBOARD', res.data.name);
+        });
+};
+
+// --- GLOBAL DOM INITIALIZATION ---
 document.addEventListener('DOMContentLoaded', function () {
     // Responsive sidebar toggling
     const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
@@ -1107,6 +1694,28 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (btnToggleSidebar && sidebar && sidebarBackdrop) {
         btnToggleSidebar.addEventListener('click', function () {
+            // Desktop (md+) behavior: toggle hide/show without backdrop
+            if (window.innerWidth >= 768) {
+                const isHidden = sidebar.dataset.desktopHidden === 'true';
+
+                if (isHidden) {
+                    // show sidebar back in the layout flow
+                    sidebar.classList.remove('hidden');
+                    sidebar.classList.remove('md:hidden');
+                    sidebar.classList.add('md:static');
+                    sidebar.dataset.desktopHidden = 'false';
+                } else {
+                    // remove sidebar from layout so main content can expand fully
+                    sidebar.classList.add('hidden');
+                    sidebar.classList.add('md:hidden');
+                    sidebar.dataset.desktopHidden = 'true';
+                }
+                // adjust player position
+                adjustPlayerForSidebar();
+                return;
+            }
+
+            // Mobile behavior: slide in and show backdrop
             sidebar.classList.remove('-translate-x-full');
             sidebarBackdrop.classList.remove('hidden');
         });
@@ -1117,6 +1726,37 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // Adjust player left offset when sidebar is visible on desktop
+    const audioPlayerBar = document.getElementById('audio-player-bar');
+    function adjustPlayerForSidebar() {
+        if (!audioPlayerBar || !sidebar) return;
+        // If viewport is desktop and sidebar is visible (not desktopHidden), offset player
+        const sidebarHidden = sidebar.dataset && sidebar.dataset.desktopHidden === 'true';
+        if (window.innerWidth >= 768 && !sidebarHidden) {
+            audioPlayerBar.style.left = '18rem'; // match w-72 (72 * 0.25rem = 18rem)
+            audioPlayerBar.style.right = '0';
+        } else {
+            audioPlayerBar.style.left = '0';
+            audioPlayerBar.style.right = '0';
+        }
+    }
+
+    // Ensure desktop sidebar starts in the normal visible state if not previously hidden
+    if (sidebar && window.innerWidth >= 768 && sidebar.dataset.desktopHidden !== 'true') {
+        sidebar.classList.remove('hidden');
+        sidebar.classList.remove('md:hidden');
+        sidebar.classList.add('md:static');
+    }
+
+    // Initialize and adjust on resize
+    try { adjustPlayerForSidebar(); } catch (e) { /* ignore */ }
+    let resizeTimer = null;
+    window.addEventListener('resize', function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(adjustPlayerForSidebar, 120);
+    });
+
+    // Progress timeline scrubbing
     const progressContainer = document.getElementById('player-progress-container');
     if (progressContainer) {
         progressContainer.addEventListener('click', function (e) {
@@ -1228,220 +1868,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Search inputs trigger
-    const searchTrigger = document.getElementById('btn-search-trigger');
-    if (searchTrigger) {
-        searchTrigger.addEventListener('click', function () {
-            searchSongs();
-        });
-    }
-
-    const searchInput = document.getElementById('input-search-song');
-    if (searchInput) {
-        searchInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                searchSongs();
-            }
-        });
-    }
-
-    // Tab selectors (Search, Playlists, Queue on dashboard)
-    const tabSearch = document.getElementById('tab-search');
-    const tabPlaylists = document.getElementById('tab-playlists');
-    const tabQueue = document.getElementById('tab-queue');
-    const tabSoundboard = document.getElementById('tab-soundboard');
-
-    function setActiveTab(activeTabId) {
-        const tabs = [
-            { btn: tabSearch, content: 'content-search' },
-            { btn: tabPlaylists, content: 'content-playlists' },
-            { btn: tabQueue, content: 'content-queue' },
-            { btn: tabSoundboard, content: 'content-soundboard' }
-        ];
-
-        tabs.forEach(tab => {
-            if (tab.btn) {
-                if (tab.btn.id === activeTabId) {
-                    tab.btn.className = 'px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl transition bg-blue-600 text-white shadow-lg shadow-blue-500/10 shrink-0';
-                    const el = document.getElementById(tab.content);
-                    if (el) el.classList.remove('hidden');
-                } else {
-                    tab.btn.className = 'px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0';
-                    const el = document.getElementById(tab.content);
-                    if (el) el.classList.add('hidden');
-                }
-            }
-        });
-    }
-
-    if (tabSearch) {
-        tabSearch.addEventListener('click', () => setActiveTab('tab-search'));
-    }
-    if (tabPlaylists) {
-        tabPlaylists.addEventListener('click', () => setActiveTab('tab-playlists'));
-    }
-    if (tabQueue) {
-        tabQueue.addEventListener('click', () => setActiveTab('tab-queue'));
-    }
-    if (tabSoundboard) {
-        tabSoundboard.addEventListener('click', () => setActiveTab('tab-soundboard'));
-    }
-
-    // Soundboard categories dropdown filter
-    const soundboardFilter = document.getElementById('soundboard-category-filter');
-    if (soundboardFilter) {
-        soundboardFilter.addEventListener('change', function () {
-            const cat = this.value;
-            const grid = document.getElementById('soundboard-grid');
-
-            grid.innerHTML = `<div class="col-span-full h-full flex items-center justify-center text-slate-500"><i class="fa-solid fa-spinner animate-spin text-lg mr-2"></i> Loading FX...</div>`;
-
-            axios.get(`/api/soundboard?category=${cat}`)
-                .then(res => {
-                    const soundboards = res.data;
-                    if (soundboards.length === 0) {
-                        grid.innerHTML = `
-                            <div class="col-span-full h-full flex flex-col items-center justify-center text-center p-4 text-slate-500">
-                                <i class="fa-solid fa-volume-xmark text-lg mb-1 text-slate-700"></i>
-                                <p class="text-xs font-semibold">No FX found.</p>
-                            </div>
-                        `;
-                        return;
-                    }
-
-                    let html = '';
-                    soundboards.forEach(board => {
-                        html += `
-                            <button onclick="triggerSoundboardFX(${board.id})" class="p-3 bg-slate-950 hover:bg-slate-850 border border-slate-850 hover:border-slate-750 text-left rounded-2xl flex items-center gap-3 transition select-none group focus:outline-none active:scale-[0.98]">
-                                <span class="w-8 h-8 rounded-lg bg-slate-900 group-hover:bg-blue-600/10 text-slate-400 group-hover:text-blue-400 flex items-center justify-center border border-slate-800 transition shrink-0">
-                                    <i class="fa-solid ${board.icon || 'fa-volume-high'} text-sm"></i>
-                                </span>
-                                <div class="overflow-hidden min-w-0">
-                                    <h4 class="text-xs font-bold text-slate-200 truncate leading-none mb-1">${board.name}</h4>
-                                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">${board.category}</span>
-                                </div>
-                            </button>
-                        `;
-                    });
-                    grid.innerHTML = html;
-                });
-        });
-    }
-
-    // Soundboard play click (from dashboard)
-    window.triggerSoundboardFX = function (id) {
-        axios.post(`/api/soundboard/${id}/play`)
-            .then(res => {
-                showToast('Triggered', `Playing soundboard FX ${res.data.name}.`, 'success');
-                playWebAudio(res.data.file_path, 'SOUNDBOARD', res.data.name);
-            });
-    }
-
-    // Clear queue button
-    const clearQueueBtn = document.getElementById('btn-clear-queue');
-    if (clearQueueBtn) {
-        clearQueueBtn.addEventListener('click', function () {
-            if (window.Maruka.safeMode && isAudioPlaying()) {
-                showToast('Safe Mode', 'Sweeping operations queue is disabled while audio is playing.', 'warning');
-                return;
-            }
-
-            // Also stop any currently playing music
-            stopAllPlayback();
-
-            axios.delete('/api/queue')
-                .then(() => {
-                    showToast('Swept', 'Queue inventory cleared and playback stopped.', 'success');
-                    loadQueueDetails();
-                })
-                .catch(() => {
-                    showToast('Error', 'Failed to clear queue.', 'danger');
-                });
-        });
-    }
-
-    // Add to Playlist modal cancel button
-    const modalCancelBtn = document.getElementById('modal-cancel-btn');
-    if (modalCancelBtn) {
-        modalCancelBtn.addEventListener('click', function () {
-            document.getElementById('add-playlist-modal').classList.add('hidden');
-        });
-    }
-
-    // --- KEYBOARD LISTENER BINDINGS ---
-    document.addEventListener('keydown', function (e) {
-        // Skip hotkeys if user is currently typing in an input
-        const activeTag = document.activeElement.tagName;
-        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
-            return;
-        }
-
-        // F1 -> Mulai
-        if (e.key === 'F1') {
-            e.preventDefault();
-            const btn = document.getElementById('btn-mulai');
-            if (btn && !btn.disabled) {
-                triggerAnnouncer('START_ANNOUNCE');
-            }
-        }
-        // F2 -> Selesai
-        else if (e.key === 'F2') {
-            e.preventDefault();
-            const btn = document.getElementById('btn-selesai');
-            if (btn && !btn.disabled) {
-                triggerAnnouncer('END_ANNOUNCE');
-            }
-        }
-        // F3 -> Keberangkatan
-        else if (e.key === 'F3') {
-            e.preventDefault();
-            const btn = document.getElementById('btn-keberangkatan');
-            if (btn && !btn.disabled) {
-                triggerAnnouncer('DEPARTURE');
-            }
-        }
-        // Esc -> Emergency Stop
-        else if (e.key === 'Escape') {
-            e.preventDefault();
-            triggerEmergencyStop();
-        }
-        // Space -> Pause/Play wait-music
-        else if (e.key === ' ') {
-            e.preventDefault();
-            togglePlayPause();
-        }
-    });
-
-    // --- INITIAL OPERATIONS BOOT ---
-    initYoutubePlayerAPI();
-    loadQueueDetails();
-
-    // Register dashboard announcer button click listeners
-    const btnMulai = document.getElementById('btn-mulai');
-    if (btnMulai) {
-        btnMulai.addEventListener('click', function () {
-            triggerAnnouncer('START_ANNOUNCE');
-        });
-    }
-    const btnSelesai = document.getElementById('btn-selesai');
-    if (btnSelesai) {
-        btnSelesai.addEventListener('click', function () {
-            triggerAnnouncer('END_ANNOUNCE');
-        });
-    }
-    const btnKeberangkatan = document.getElementById('btn-keberangkatan');
-    if (btnKeberangkatan) {
-        btnKeberangkatan.addEventListener('click', function () {
-            triggerAnnouncer('DEPARTURE');
-        });
-    }
-    const btnEmergency = document.getElementById('btn-emergency');
-    if (btnEmergency) {
-        btnEmergency.addEventListener('click', function () {
-            triggerEmergencyStop();
-        });
-    }
-
     // Global Safe Mode Toggle Indicator
     const globalToggleBtn = document.getElementById('global-safe-mode-toggle');
     if (globalToggleBtn) {
@@ -1470,6 +1896,40 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // Keyboard listener bindings (registered globally once)
+    document.addEventListener('keydown', function (e) {
+        const activeTag = document.activeElement.tagName;
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+            return;
+        }
+
+        if (e.key === 'F1') {
+            e.preventDefault();
+            const btn = document.getElementById('btn-mulai');
+            if (btn && !btn.disabled) {
+                triggerAnnouncer('START_ANNOUNCE');
+            }
+        } else if (e.key === 'F2') {
+            e.preventDefault();
+            const btn = document.getElementById('btn-selesai');
+            if (btn && !btn.disabled) {
+                triggerAnnouncer('END_ANNOUNCE');
+            }
+        } else if (e.key === 'F3') {
+            e.preventDefault();
+            const btn = document.getElementById('btn-keberangkatan');
+            if (btn && !btn.disabled) {
+                triggerAnnouncer('DEPARTURE');
+            }
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            triggerEmergencyStop();
+        } else if (e.key === ' ') {
+            e.preventDefault();
+            togglePlayPause();
+        }
+    });
+
     // Render initial lock states
     updateLockUI();
 
@@ -1479,13 +1939,42 @@ document.addEventListener('DOMContentLoaded', function () {
     // Start local countdown badge for geofence expiry
     refreshGeofenceCountdownFromStorage();
     startGeofenceCountdownTicker();
+
+    // Initialize SPA (PJAX)
+    initPJAX();
+
+    // Initialize Page-Specific elements for the first load
+    window.initPageSpecificElements();
 });
 
 window.togglePlayPause = function () {
     const playIcon = document.getElementById('player-play-icon');
+    const isYtReady = window.ytPlayer && typeof window.ytPlayer.getPlayerState === 'function';
 
-    if (window.activeAudioType === 'SONG' && window.ytPlayer) {
-        const state = window.ytPlayer.getPlayerState();
+    // If we have a song cued, but activeAudioType is not set yet
+    if (window.activeAudioType === null && window.nowPlayingItem && window.nowPlayingItem.ytmusic_id) {
+        window.activeAudioType = 'SONG';
+    }
+
+    if (window.activeAudioType === 'SONG') {
+        if (!isYtReady) {
+            // Player is not ready yet, alert the user rather than skipping the song
+            showToast('Player Loading', 'YouTube Player is initializing, please wait a moment...', 'warning');
+            
+            // Try loading YouTube Player API just in case it was missed
+            if (typeof window.initYoutubePlayerAPI === 'function') {
+                window.initYoutubePlayerAPI();
+            }
+            return;
+        }
+
+        let state = -1;
+        try {
+            state = window.ytPlayer.getPlayerState();
+        } catch (e) {
+            console.error("Failed to get player state", e);
+        }
+
         if (state === YT.PlayerState.PLAYING) {
             window.ytPlayer.pauseVideo();
             if (playIcon) playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
@@ -1513,7 +2002,7 @@ window.togglePlayPause = function () {
         // If nothing is playing, try to play the first track in the queue!
         playNextSong();
     }
-}
+};
 
 window.toggleLoop = function () {
     window.Maruka.isLoopActive = !window.Maruka.isLoopActive;
@@ -1758,6 +2247,7 @@ window.__geofenceModalState = {
     forced: false,
 };
 window.__geofencePermissionWarned = false;
+window.__geofenceOutsideWarned = false;
 
 function showGeofenceModal({ title, message, remainingSeconds = null, forced = false }) {
     const modal = document.getElementById('global-geofence-modal');
@@ -1800,6 +2290,24 @@ function hideGeofenceModal() {
     window.__geofenceModalState.forced = false;
 }
 
+function showVerifiedBadgeAnimation() {
+    const badge = document.getElementById('geofence-countdown-badge');
+    if (!badge) return;
+
+    badge.textContent = 'Verified';
+    badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 animate__animated animate__pulse';
+
+    setTimeout(() => {
+        badge.classList.remove('animate__pulse');
+        badge.classList.add('animate__fadeOut');
+        
+        setTimeout(() => {
+            badge.textContent = '';
+            badge.className = 'hidden items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/10 border border-rose-500/30 text-rose-300';
+        }, 500);
+    }, 3000);
+}
+
 function initGeofenceGraceMonitor() {
     if (!window.Maruka || !window.Maruka.role) return;
 
@@ -1821,7 +2329,16 @@ function initGeofenceGraceMonitor() {
         hideGeofenceModal();
     });
 
+    let firstCheckDone = false;
+    let geofenceTimeoutId = null;
+
     const checkStatus = () => {
+        // Clear any pending timeout just in case
+        if (geofenceTimeoutId) {
+            clearTimeout(geofenceTimeoutId);
+            geofenceTimeoutId = null;
+        }
+
         navigator.geolocation.getCurrentPosition(
             function (position) {
                 axios.post('/geofence/status', {
@@ -1833,22 +2350,61 @@ function initGeofenceGraceMonitor() {
                         if (data.inside) {
                             hideGeofenceModal();
                             window.__geofencePermissionWarned = false;
+                            window.__geofenceOutsideWarned = false;
+                            
+                            const wasOutside = firstCheckDone && (getGeofenceDeadlineMs() !== null);
+                            
                             clearGeofenceDeadlineMs();
                             clearGeofenceRedirectFlag();
-                            updateGeofenceCountdownBadge(0);
+                            
+                            if (wasOutside) {
+                                showVerifiedBadgeAnimation();
+                            } else {
+                                updateGeofenceCountdownBadge(0);
+                            }
+                            firstCheckDone = true;
+
+                            // Inside: poll again in 1 minute
+                            geofenceTimeoutId = setTimeout(checkStatus, 60000);
                             return;
                         }
 
+                        // Outside
+                        firstCheckDone = true;
                         ensureGeofenceDeadlineFromSeconds(data.remaining_seconds ?? (Number(window.Maruka?.geofenceGraceMinutes || 60) * 60));
 
-                        showGeofenceModal({
-                            title: 'Anda di luar area stasiun',
-                            message: data.message || 'Silakan kembali ke area stasiun.',
-                            remainingSeconds: data.remaining_seconds,
-                            forced: !!data.requires_logout,
-                        });
+                        const forced = !!data.requires_logout;
+                        if (!window.__geofenceOutsideWarned || forced) {
+                            showGeofenceModal({
+                                title: 'Anda di luar area stasiun',
+                                message: data.message || 'Silakan kembali ke area stasiun.',
+                                remainingSeconds: data.remaining_seconds,
+                                forced: forced,
+                            });
+                            if (!forced) {
+                                window.__geofenceOutsideWarned = true;
+                            }
+                        } else {
+                            // Update countdown text dynamically inside the modal while open
+                            const countdownEl = document.getElementById('global-geofence-countdown');
+                            if (countdownEl && !countdownEl.classList.contains('hidden')) {
+                                if (data.remaining_seconds === null || data.remaining_seconds === undefined) {
+                                    countdownEl.innerText = forced
+                                        ? 'Batas toleransi telah habis.'
+                                        : 'Anda masih dalam masa toleransi geofence.';
+                                } else {
+                                    countdownEl.innerText = forced
+                                        ? 'Batas toleransi telah habis.'
+                                        : `Sisa waktu toleransi sebelum logout otomatis: ${formatGeofenceRemaining(data.remaining_seconds)}`;
+                                }
+                            }
+                        }
+
+                        // Outside: poll again in 1 second
+                        geofenceTimeoutId = setTimeout(checkStatus, 1000);
                     })
                     .catch((err) => {
+                        firstCheckDone = true;
                         const status = err?.response?.status;
                         const data = err?.response?.data || {};
 
@@ -1860,21 +2416,29 @@ function initGeofenceGraceMonitor() {
                                 remainingSeconds: data.remaining_seconds,
                                 forced: true,
                             });
+                            // Expired session: check again in 1 second
+                            geofenceTimeoutId = setTimeout(checkStatus, 1000);
+                        } else {
+                            // Any other error (e.g. server down): retry check in 5 seconds
+                            geofenceTimeoutId = setTimeout(checkStatus, 5000);
                         }
                     });
             },
             function () {
-                if (window.__geofencePermissionWarned) return;
-
-                const graceMinutes = Number(window.Maruka?.geofenceGraceMinutes || 60);
-                ensureGeofenceDeadlineFromSeconds(graceMinutes * 60);
-                showGeofenceModal({
-                    title: 'Izin GPS Diperlukan',
-                    message: `Sistem membutuhkan akses lokasi untuk verifikasi geofence. Jika belum diverifikasi, sesi akan berakhir otomatis dalam ${graceMinutes} menit.`,
-                    remainingSeconds: Math.max(60, graceMinutes * 60),
-                    forced: false,
-                });
-                window.__geofencePermissionWarned = true;
+                firstCheckDone = true;
+                if (!window.__geofencePermissionWarned) {
+                    const graceMinutes = Number(window.Maruka?.geofenceGraceMinutes || 60);
+                    ensureGeofenceDeadlineFromSeconds(graceMinutes * 60);
+                    showGeofenceModal({
+                        title: 'Izin GPS Diperlukan',
+                        message: `Sistem membutuhkan akses lokasi untuk verifikasi geofence. Jika belum diverifikasi, sesi akan berakhir otomatis dalam ${graceMinutes} menit.`,
+                        remainingSeconds: Math.max(60, graceMinutes * 60),
+                        forced: false,
+                    });
+                    window.__geofencePermissionWarned = true;
+                }
+                // GPS error/permission denied: check again in 5 seconds
+                geofenceTimeoutId = setTimeout(checkStatus, 5000);
             },
             {
                 enableHighAccuracy: false,
@@ -1884,9 +2448,8 @@ function initGeofenceGraceMonitor() {
         );
     };
 
-    // Initial check + periodic check every 60 seconds
+    // Trigger first check
     checkStatus();
-    setInterval(checkStatus, 60000);
 }
 
 // 10. Prevent audio from pausing when window/tab is closed or navigated away
@@ -1902,3 +2465,8 @@ document.addEventListener('visibilitychange', function () {
     // Do NOT pause audio when tab goes to background
     // This keeps music playing when user switches tabs or minimizes
 });
+
+// Auto-initialize YouTube Player API on app load to prevent race conditions
+if (typeof window.initYoutubePlayerAPI === 'function') {
+    window.initYoutubePlayerAPI();
+}

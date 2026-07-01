@@ -44,7 +44,7 @@
                 <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Nama Stasiun</label>
                 <input type="text" name="station_name" required value="{{ $stationName }}" placeholder="Contoh: Stasiun Gambir" 
                     @disabled($isGuest)
-                    @if($isGuest) onclick="alert('Petugas Tamu tidak diperbolehkan mengubah nama stasiun.')" @endif
+                    @if($isGuest) onclick="showAlert('Akses Ditolak', 'Petugas Tamu tidak diperbolehkan mengubah nama stasiun.')" @endif
                     class="w-full px-4 py-3 bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-2xl text-sm focus:outline-none transition text-slate-200 disabled:opacity-50">
                 <span class="text-[10px] text-slate-500 block mt-1.5 leading-relaxed">
                     Nama stasiun ini digunakan pada seluruh tampilan kop surat, dashboard, dan monitoring.
@@ -56,7 +56,7 @@
                 <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Jumlah Rekomendasi Lagu Otomatis</label>
                 <input type="number" name="recommendations_count" required min="1" max="20" value="{{ $recommendationsCount }}"
                     @disabled($isGuest)
-                    @if($isGuest) onclick="alert('Petugas Tamu tidak diperbolehkan mengubah jumlah rekomendasi.')" @endif
+                    @if($isGuest) onclick="showAlert('Akses Ditolak', 'Petugas Tamu tidak diperbolehkan mengubah jumlah rekomendasi.')" @endif
                     class="w-full px-4 py-3 bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-2xl text-sm focus:outline-none transition text-slate-200 disabled:opacity-50">
                 <span class="text-[10px] text-slate-500 block mt-1.5 leading-relaxed">
                     Jumlah lagu rekomendasi otomatis dari YouTube Music yang dimasukkan ke antrean siaran jika antrean kosong.
@@ -94,7 +94,7 @@
                         {{ $safeMode ? 'checked' : '' }} 
                         class="w-4.5 h-4.5 rounded text-blue-600 focus:ring-blue-500 bg-slate-900 border-slate-700 cursor-pointer disabled:opacity-50">
                 </div>
-                <div class="flex-1 cursor-pointer" @if(!$isGuest) onclick="document.getElementById('safe_mode_checkbox').click()" @else onclick="alert('Petugas Tamu tidak diperbolehkan mengubah mode aman.')" @endif>
+                <div class="flex-1 cursor-pointer" @if(!$isGuest) onclick="document.getElementById('safe_mode_checkbox').click()" @else onclick="showAlert('Akses Ditolak', 'Petugas Tamu tidak diperbolehkan mengubah mode aman.')" @endif>
                     <label class="block text-xs font-bold text-white uppercase tracking-wider mb-1">Aktifkan Safe Mode Guard</label>
                     <p class="text-[10px] text-slate-450 leading-relaxed font-semibold">
                         Apabila diaktifkan, operator wajib mengikuti urutan penyiaran: Mulai &rarr; Selesai &rarr; Keberangkatan. Playback bar timeline scrubbing dimatikan demi kepatuhan SOP penyiaran.
