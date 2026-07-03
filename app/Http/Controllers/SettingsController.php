@@ -33,11 +33,21 @@ class SettingsController extends Controller
         $recommendationsCount = $this->settingsService->getRecommendationsCount();
         $stationTheme = $this->settingsService->getTheme();
         $announcerVoice = $this->settingsService->getAnnouncerVoice();
-        return view('settings', compact('safeMode', 'stationName', 'recommendationsCount', 'stationTheme', 'announcerVoice'));
+        $audioFadeInDuration = $this->settingsService->getAudioFadeInDuration();
+        $audioFadeOutDuration = $this->settingsService->getAudioFadeOutDuration();
+        return view('settings', compact(
+            'safeMode',
+            'stationName',
+            'recommendationsCount',
+            'stationTheme',
+            'announcerVoice',
+            'audioFadeInDuration',
+            'audioFadeOutDuration'
+        ));
     }
 
     /**
-     * Update settings (Safe Mode, Station Name, Theme, Voice).
+     * Update settings (Safe Mode, Station Name, Theme, Voice, Audio Fade).
      */
     public function update(Request $request)
     {
@@ -46,6 +56,8 @@ class SettingsController extends Controller
             'recommendations_count' => 'required|integer|min:1|max:20',
             'station_theme' => 'required|string|in:emerald,ocean,sunset,dark',
             'announcer_voice' => 'required|string|in:female,male',
+            'audio_fade_in_duration' => 'required|numeric|min:0|max:10',
+            'audio_fade_out_duration' => 'required|numeric|min:0|max:10',
         ]);
 
         $this->settingsService->setStationName($request->input('station_name'));
@@ -56,9 +68,12 @@ class SettingsController extends Controller
         $this->settingsService->setRecommendationsCount((int) $request->input('recommendations_count'));
         $this->settingsService->setTheme($request->input('station_theme'));
         $this->settingsService->setAnnouncerVoice($request->input('announcer_voice'));
+        $this->settingsService->setAudioFadeInDuration((float) $request->input('audio_fade_in_duration'));
+        $this->settingsService->setAudioFadeOutDuration((float) $request->input('audio_fade_out_duration'));
 
         return redirect()->back()->with('success', 'Pengaturan stasiun berhasil diperbarui.');
     }
+
 
     /**
      * Toggle Safe Mode via AJAX API.

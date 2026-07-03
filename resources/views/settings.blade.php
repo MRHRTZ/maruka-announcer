@@ -86,6 +86,34 @@
                 </div>
             </div>
 
+            <!-- Audio Fade Configuration -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Fade-in Duration -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Durasi Fade-In (Detik)</label>
+                    <input type="number" name="audio_fade_in_duration" required min="0" max="10" step="0.1" value="{{ $audioFadeInDuration }}"
+                        @disabled($isGuest)
+                        @if($isGuest) onclick="showAlert('Akses Ditolak', 'Petugas Tamu tidak diperbolehkan mengubah durasi fade-in.')" @endif
+                        class="w-full px-4 py-3 bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-2xl text-sm focus:outline-none transition text-slate-200 disabled:opacity-50">
+                    <span class="text-[10px] text-slate-500 block mt-1.5 leading-relaxed">
+                        Kecepatan penaikan volume suara (dari 0 ke volume target) saat audio dilanjutkan atau diputar kembali.
+                    </span>
+                </div>
+
+                <!-- Fade-out Duration -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Durasi Fade-Out (Detik)</label>
+                    <input type="number" name="audio_fade_out_duration" required min="0" max="10" step="0.1" value="{{ $audioFadeOutDuration }}"
+                        @disabled($isGuest)
+                        @if($isGuest) onclick="showAlert('Akses Ditolak', 'Petugas Tamu tidak diperbolehkan mengubah durasi fade-out.')" @endif
+                        class="w-full px-4 py-3 bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-2xl text-sm focus:outline-none transition text-slate-200 disabled:opacity-50">
+                    <span class="text-[10px] text-slate-500 block mt-1.5 leading-relaxed">
+                        Kecepatan penurunan volume suara (dari volume target ke 0) saat audio dihentikan sementara (pause) atau digantikan announcer.
+                    </span>
+                </div>
+            </div>
+
+
             <!-- Safe Mode Toggle -->
             <div class="flex items-start gap-4 p-4 bg-slate-950 border border-slate-850 rounded-2xl">
                 <div class="mt-0.5">

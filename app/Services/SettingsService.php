@@ -211,4 +211,43 @@ class SettingsService
     {
         return (string) Setting::getValue('admin_whatsapp_number', '6285559038021');
     }
+
+    public function getAudioFadeInDuration(): float
+    {
+        $tenantId = $this->tenantManager->getTenantId();
+        if ($tenantId) {
+            return (float) StationSetting::getValue($tenantId, 'audio_fade_in_duration', '2.0');
+        }
+        return (float) Setting::getValue('audio_fade_in_duration', '2.0');
+    }
+
+    public function setAudioFadeInDuration(float $duration): void
+    {
+        $tenantId = $this->tenantManager->getTenantId();
+        if ($tenantId) {
+            StationSetting::setValue($tenantId, 'audio_fade_in_duration', (string) $duration);
+        } else {
+            Setting::setValue('audio_fade_in_duration', (string) $duration);
+        }
+    }
+
+    public function getAudioFadeOutDuration(): float
+    {
+        $tenantId = $this->tenantManager->getTenantId();
+        if ($tenantId) {
+            return (float) StationSetting::getValue($tenantId, 'audio_fade_out_duration', '2.0');
+        }
+        return (float) Setting::getValue('audio_fade_out_duration', '2.0');
+    }
+
+    public function setAudioFadeOutDuration(float $duration): void
+    {
+        $tenantId = $this->tenantManager->getTenantId();
+        if ($tenantId) {
+            StationSetting::setValue($tenantId, 'audio_fade_out_duration', (string) $duration);
+        } else {
+            Setting::setValue('audio_fade_out_duration', (string) $duration);
+        }
+    }
 }
+
