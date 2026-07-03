@@ -424,6 +424,9 @@
                     $geofenceGraceMinutes = max(1, min(1440, $geofenceGraceMinutes));
                 }
             }
+            $settingsService = app(\App\Services\SettingsService::class);
+            $audioFadeInDuration = $settingsService->getAudioFadeInDuration();
+            $audioFadeOutDuration = $settingsService->getAudioFadeOutDuration();
         @endphp
 
         // Store user role and state on window
@@ -439,8 +442,11 @@
             currentQueueIndex: -1,
             isSongPlaying: false,
             isLoopActive: false,
-            stationName: "{{ App\Models\Setting::getValue('station_name', 'Maruka Central Station') }}"
+            stationName: "{{ App\Models\Setting::getValue('station_name', 'Maruka Central Station') }}",
+            audioFadeInDuration: {{ $audioFadeInDuration }},
+            audioFadeOutDuration: {{ $audioFadeOutDuration }}
         };
+
 
         window.__confirmAction = null;
 

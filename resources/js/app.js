@@ -35,6 +35,66 @@ function isAudioPlaying() {
     return false;
 }
 
+window.activeYtFadeInterval = null;
+window.ytPlayerIsFadingOut = false;
+window.ytPlayerIsFadingIn = false;
+
+function getVolumeSliderValue() {
+    const slider = document.getElementById('player-volume-slider');
+    return slider ? parseInt(slider.value, 10) : 100;
+}
+
+function fadeYtPlayer(targetVolume, durationSec, onComplete) {
+    if (window.activeYtFadeInterval) {
+        clearInterval(window.activeYtFadeInterval);
+        window.activeYtFadeInterval = null;
+    }
+
+    if (!window.ytPlayer || typeof window.ytPlayer.setVolume !== 'function' || typeof window.ytPlayer.getVolume !== 'function') {
+        if (typeof onComplete === 'function') onComplete();
+        return;
+    }
+
+    const startVol = window.ytPlayer.getVolume();
+    const targetVol = Math.round(targetVolume);
+
+    if (startVol === targetVol || durationSec <= 0) {
+        window.ytPlayer.setVolume(targetVol);
+        if (typeof onComplete === 'function') onComplete();
+        return;
+    }
+
+    const stepTime = 50; // ms
+    const totalSteps = (durationSec * 1000) / stepTime;
+    let currentStep = 0;
+
+    window.activeYtFadeInterval = setInterval(() => {
+        currentStep++;
+        const ratio = currentStep / totalSteps;
+        const currentVol = Math.round(startVol + (targetVol - startVol) * ratio);
+        
+        try {
+            if (window.ytPlayer && typeof window.ytPlayer.setVolume === 'function') {
+                window.ytPlayer.setVolume(currentVol);
+            }
+        } catch (e) {
+            console.error("Error setting volume during fade", e);
+        }
+
+        if (currentStep >= totalSteps) {
+            clearInterval(window.activeYtFadeInterval);
+            window.activeYtFadeInterval = null;
+            try {
+                if (window.ytPlayer && typeof window.ytPlayer.setVolume === 'function') {
+                    window.ytPlayer.setVolume(targetVol);
+                }
+            } catch (e) {}
+            if (typeof onComplete === 'function') onComplete();
+        }
+    }, stepTime);
+}
+
+
 // Safe DOM helpers to prevent errors on pages without the player footer
 function safeSetText(id, text) {
     const el = document.getElementById(id);
@@ -372,159 +432,185 @@ window.playSong = function (ytmusicId, title, artist, thumbnail, durationSec, qu
 };
 
 window.playWebAudio = function (filePath, type, name) {
-    // If a song is currently playing, pause it automatically
-    if (window.ytPlayer && window.ytPlayer.getPlayerState && window.ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
-        window.ytPlayer.pauseVideo();
-        window.pausedSongByAnnouncer = true;
-    }
+    const startPlay = () => {
+        // Stop current local audio if any
+        stopLocalAudio();
 
-    // Stop current local audio if any
-    stopLocalAudio();
+        window.activeAudioType = type;
+        window.activeAudioObj = new Audio(filePath);
 
-    window.activeAudioType = type;
-    window.activeAudioObj = new Audio(filePath);
+        // Set loop value if active
+        window.activeAudioObj.loop = !!window.Maruka.isLoopActive;
 
-    // Set loop value if active
-    window.activeAudioObj.loop = !!window.Maruka.isLoopActive;
+        // Set volume based on slider
+        const slider = document.getElementById('player-volume-slider');
+        if (slider) {
+            window.activeAudioObj.volume = slider.value / 100;
+        }
 
-    // Set volume based on slider
-    const slider = document.getElementById('player-volume-slider');
-    if (slider) {
-        window.activeAudioObj.volume = slider.value / 100;
-    }
+        // Sync play/pause button state to show pause icon
+        const playIcon = document.getElementById('player-play-icon');
+        if (playIcon) {
+            playIcon.className = 'fa-solid fa-pause text-lg';
+        }
 
-    // Sync play/pause button state to show pause icon
-    const playIcon = document.getElementById('player-play-icon');
-    if (playIcon) {
-        playIcon.className = 'fa-solid fa-pause text-lg';
-    }
+        // Update Player Deck UI safely
+        safeSetText('player-title', name);
+        safeSetText('player-artist', type);
+        safeSetSrc('player-thumb', '/images/default-album.png');
+        safeSetText('indicator-deck-type', `DECK ${type}`);
+        safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-indigo-950 text-indigo-400 border border-indigo-900 tracking-wider');
+        syncDeckDot('PLAYING');
 
-    // Update Player Deck UI safely
-    safeSetText('player-title', name);
-    safeSetText('player-artist', type);
-    safeSetSrc('player-thumb', '/images/default-album.png');
-    safeSetText('indicator-deck-type', `DECK ${type}`);
-    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-indigo-950 text-indigo-400 border border-indigo-900 tracking-wider');
-    syncDeckDot('PLAYING');
+        // Immediately reset times to prevent duration sticking
+        safeSetText('player-time-total', '00:00');
+        safeSetText('player-time-current', '00:00');
+        safeSetStyleWidth('player-progress-bar', '0%');
 
-    // Immediately reset times to prevent duration sticking
-    safeSetText('player-time-total', '00:00');
-    safeSetText('player-time-current', '00:00');
-    safeSetStyleWidth('player-progress-bar', '0%');
+        window.activeAudioObj.addEventListener('loadedmetadata', function () {
+            safeSetText('player-time-total', formatDuration(Math.round(window.activeAudioObj.duration)));
+        });
 
-    window.activeAudioObj.addEventListener('loadedmetadata', function () {
-        safeSetText('player-time-total', formatDuration(Math.round(window.activeAudioObj.duration)));
-    });
+        window.activeAudioObj.addEventListener('error', function (err) {
+            console.error("Audio failed to load:", err);
+            showToast('Playback Error', 'Failed to load announcement clip.', 'warning');
+            
+            // Restore deck state
+            if (window.pausedSongByAnnouncer) {
+                if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
+                    window.ytPlayer.setVolume(0);
+                    window.ytPlayer.playVideo();
 
-    window.activeAudioObj.addEventListener('error', function (err) {
-        console.error("Audio failed to load:", err);
-        showToast('Playback Error', 'Failed to load announcement clip.', 'warning');
-        
-        // Restore deck state
-        if (window.pausedSongByAnnouncer) {
-            if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
-                window.ytPlayer.playVideo();
-            }
-            window.pausedSongByAnnouncer = false;
-            window.activeAudioType = 'SONG';
-
-            if (window.nowPlayingItem) {
-                safeSetText('player-title', window.nowPlayingItem.title);
-                safeSetText('player-artist', window.nowPlayingItem.artist);
-                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
-                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-            }
-        } else {
-            if (window.nowPlayingItem) {
+                    const fadeInDuration = (window.Maruka && typeof window.Maruka.audioFadeInDuration === 'number') ? window.Maruka.audioFadeInDuration : 2.0;
+                    const targetVol = getVolumeSliderValue();
+                    fadeYtPlayer(targetVol, fadeInDuration);
+                }
+                window.pausedSongByAnnouncer = false;
                 window.activeAudioType = 'SONG';
-                safeSetText('player-title', window.nowPlayingItem.title);
-                safeSetText('player-artist', window.nowPlayingItem.artist);
-                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
-                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-                safeSetText('indicator-deck-type', 'DECK LOADED');
-                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
-                syncDeckDot('LOADED');
 
-                const playIcon = document.getElementById('player-play-icon');
-                if (playIcon) {
-                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                if (window.nowPlayingItem) {
+                    safeSetText('player-title', window.nowPlayingItem.title);
+                    safeSetText('player-artist', window.nowPlayingItem.artist);
+                    safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                    safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
                 }
             } else {
-                safeSetText('player-title', 'Not Playing');
-                safeSetText('player-artist', 'No track in active deck');
-                safeSetSrc('player-thumb', '/images/default-album.png');
-                safeSetText('indicator-deck-type', 'DECK EMPTY');
-                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
-                syncDeckDot('EMPTY');
+                if (window.nowPlayingItem) {
+                    window.activeAudioType = 'SONG';
+                    safeSetText('player-title', window.nowPlayingItem.title);
+                    safeSetText('player-artist', window.nowPlayingItem.artist);
+                    safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                    safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
+                    safeSetText('indicator-deck-type', 'DECK LOADED');
+                    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                    syncDeckDot('LOADED');
 
-                const playIcon = document.getElementById('player-play-icon');
-                if (playIcon) {
-                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                    const playIcon = document.getElementById('player-play-icon');
+                    if (playIcon) {
+                        playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                    }
+                } else {
+                    safeSetText('player-title', 'Not Playing');
+                    safeSetText('player-artist', 'No track in active deck');
+                    safeSetSrc('player-thumb', '/images/default-album.png');
+                    safeSetText('indicator-deck-type', 'DECK EMPTY');
+                    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                    syncDeckDot('EMPTY');
+
+                    const playIcon = document.getElementById('player-play-icon');
+                    if (playIcon) {
+                        playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                    }
+                    window.activeAudioType = null;
                 }
-                window.activeAudioType = null;
             }
-        }
-        loadQueueDetails();
-    });
+            loadQueueDetails();
+        });
 
-    window.activeAudioObj.addEventListener('ended', function () {
-        // If we paused a song, resume it automatically
-        if (window.pausedSongByAnnouncer) {
-            if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
-                window.ytPlayer.playVideo();
-            }
-            window.pausedSongByAnnouncer = false;
-            window.activeAudioType = 'SONG';
+        window.activeAudioObj.addEventListener('ended', function () {
+            // If we paused a song, resume it automatically
+            if (window.pausedSongByAnnouncer) {
+                if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
+                    window.ytPlayer.setVolume(0);
+                    window.ytPlayer.playVideo();
 
-            // Restore song title to deck
-            if (window.nowPlayingItem) {
-                safeSetText('player-title', window.nowPlayingItem.title);
-                safeSetText('player-artist', window.nowPlayingItem.artist);
-                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
-                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-            }
-        } else {
-            // No paused song by announcer. Check if there's a cued song in the deck
-            if (window.nowPlayingItem) {
+                    const fadeInDuration = (window.Maruka && typeof window.Maruka.audioFadeInDuration === 'number') ? window.Maruka.audioFadeInDuration : 2.0;
+                    const targetVol = getVolumeSliderValue();
+                    fadeYtPlayer(targetVol, fadeInDuration);
+                }
+                window.pausedSongByAnnouncer = false;
                 window.activeAudioType = 'SONG';
-                safeSetText('player-title', window.nowPlayingItem.title);
-                safeSetText('player-artist', window.nowPlayingItem.artist);
-                safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
-                safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-                safeSetText('indicator-deck-type', 'DECK LOADED');
-                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
-                syncDeckDot('LOADED');
 
-                // Sync play/pause button state back to play icon since it's only cued (not playing)
-                const playIcon = document.getElementById('player-play-icon');
-                if (playIcon) {
-                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                // Restore song title to deck
+                if (window.nowPlayingItem) {
+                    safeSetText('player-title', window.nowPlayingItem.title);
+                    safeSetText('player-artist', window.nowPlayingItem.artist);
+                    safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                    safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
                 }
             } else {
-                // Truly nothing in deck
-                safeSetText('player-title', 'Not Playing');
-                safeSetText('player-artist', 'No track in active deck');
-                safeSetSrc('player-thumb', '/images/default-album.png');
-                safeSetText('indicator-deck-type', 'DECK EMPTY');
-                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
-                syncDeckDot('EMPTY');
+                // No paused song by announcer. Check if there's a cued song in the deck
+                if (window.nowPlayingItem) {
+                    window.activeAudioType = 'SONG';
+                    safeSetText('player-title', window.nowPlayingItem.title);
+                    safeSetText('player-artist', window.nowPlayingItem.artist);
+                    safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
+                    safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
+                    safeSetText('indicator-deck-type', 'DECK LOADED');
+                    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                    syncDeckDot('LOADED');
 
-                // Sync play/pause button state back to play icon
-                const playIcon = document.getElementById('player-play-icon');
-                if (playIcon) {
-                    playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                    // Sync play/pause button state back to play icon since it's only cued (not playing)
+                    const playIcon = document.getElementById('player-play-icon');
+                    if (playIcon) {
+                        playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                    }
+                } else {
+                    // Truly nothing in deck
+                    safeSetText('player-title', 'Not Playing');
+                    safeSetText('player-artist', 'No track in active deck');
+                    safeSetSrc('player-thumb', '/images/default-album.png');
+                    safeSetText('indicator-deck-type', 'DECK EMPTY');
+                    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                    syncDeckDot('EMPTY');
+
+                    // Sync play/pause button state back to play icon
+                    const playIcon = document.getElementById('player-play-icon');
+                    if (playIcon) {
+                        playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
+                    }
+                    window.activeAudioType = null;
                 }
-                window.activeAudioType = null;
             }
-        }
-        loadQueueDetails();
-    });
+            loadQueueDetails();
+        });
 
-    window.activeAudioObj.play().catch(err => {
-        console.error("Audio playback error:", err);
-    });
-    loadQueueDetails();
+        window.activeAudioObj.play().catch(err => {
+            console.error("Audio playback error:", err);
+        });
+        loadQueueDetails();
+    };
+
+    // If a song is currently playing, pause it automatically with fade-out
+    if (window.ytPlayer && typeof window.ytPlayer.getPlayerState === 'function' && window.ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
+        const fadeOutDuration = (window.Maruka && typeof window.Maruka.audioFadeOutDuration === 'number') ? window.Maruka.audioFadeOutDuration : 2.0;
+
+        fadeYtPlayer(0, fadeOutDuration, function() {
+            window.ytPlayer.pauseVideo();
+            window.pausedSongByAnnouncer = true;
+
+            // Restore volume back to slider level
+            const targetVol = getVolumeSliderValue();
+            window.ytPlayer.setVolume(targetVol);
+
+            // Start local audio
+            startPlay();
+        });
+    } else {
+        startPlay();
+    }
 };
+
 
 function stopLocalAudio() {
     if (window.activeAudioObj) {
@@ -536,6 +622,13 @@ function stopLocalAudio() {
 }
 
 function stopAllPlayback() {
+    if (window.activeYtFadeInterval) {
+        clearInterval(window.activeYtFadeInterval);
+        window.activeYtFadeInterval = null;
+    }
+    window.ytPlayerIsFadingOut = false;
+    window.ytPlayerIsFadingIn = false;
+
     if (window.ytPlayer && typeof window.ytPlayer.stopVideo === 'function') {
         window.ytPlayer.stopVideo();
         // Clear the loaded video so it truly stops
@@ -606,6 +699,13 @@ function triggerStopOnEnd() {
     const currentItem = window.nowPlayingItem;
 
     const stopAction = () => {
+        if (window.activeYtFadeInterval) {
+            clearInterval(window.activeYtFadeInterval);
+            window.activeYtFadeInterval = null;
+        }
+        window.ytPlayerIsFadingOut = false;
+        window.ytPlayerIsFadingIn = false;
+
         // Stop playback
         if (window.ytPlayer && typeof window.ytPlayer.stopVideo === 'function') {
             window.ytPlayer.stopVideo();
@@ -2006,16 +2106,51 @@ window.togglePlayPause = function () {
             console.error("Failed to get player state", e);
         }
 
-        if (state === YT.PlayerState.PLAYING) {
-            window.ytPlayer.pauseVideo();
+        // Determine if we should pause or play
+        const isCurrentlyPlaying = (state === YT.PlayerState.PLAYING && !window.ytPlayerIsFadingOut) || window.ytPlayerIsFadingIn;
+
+        if (isCurrentlyPlaying) {
+            // Initiate Fade-out
+            window.ytPlayerIsFadingOut = true;
+            window.ytPlayerIsFadingIn = false;
+
             if (playIcon) playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
             safeSetText('indicator-deck-type', 'DECK PAUSED');
             syncDeckDot('PAUSED');
+
+            const fadeOutDuration = (window.Maruka && typeof window.Maruka.audioFadeOutDuration === 'number') ? window.Maruka.audioFadeOutDuration : 2.0;
+
+            fadeYtPlayer(0, fadeOutDuration, function() {
+                // If fade-out was cancelled by a play action during the transition
+                if (!window.ytPlayerIsFadingOut) return;
+
+                window.ytPlayer.pauseVideo();
+                window.ytPlayerIsFadingOut = false;
+
+                // Restore volume back to slider level
+                const targetVol = getVolumeSliderValue();
+                window.ytPlayer.setVolume(targetVol);
+            });
         } else {
-            window.ytPlayer.playVideo();
+            // Initiate Fade-in
+            window.ytPlayerIsFadingIn = true;
+            window.ytPlayerIsFadingOut = false;
+
             if (playIcon) playIcon.className = 'fa-solid fa-pause text-lg';
             safeSetText('indicator-deck-type', 'DECK PLAYING');
             syncDeckDot('PLAYING');
+
+            const fadeInDuration = (window.Maruka && typeof window.Maruka.audioFadeInDuration === 'number') ? window.Maruka.audioFadeInDuration : 2.0;
+            const targetVol = getVolumeSliderValue();
+
+            // Set volume to 0 and play first
+            window.ytPlayer.setVolume(0);
+            window.ytPlayer.playVideo();
+
+            fadeYtPlayer(targetVol, fadeInDuration, function() {
+                if (!window.ytPlayerIsFadingIn) return;
+                window.ytPlayerIsFadingIn = false;
+            });
         }
     } else if (window.activeAudioObj) {
         if (!window.activeAudioObj.paused) {
@@ -2034,6 +2169,7 @@ window.togglePlayPause = function () {
         playNextSong();
     }
 };
+
 
 window.toggleLoop = function () {
     window.Maruka.isLoopActive = !window.Maruka.isLoopActive;
