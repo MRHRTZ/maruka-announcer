@@ -76,4 +76,33 @@ class AnnouncerService
             ->orderBy('created_at', 'desc')
             ->get();
     }
+
+    /**
+     * Delete an announcer audio version and its physical file.
+     */
+    public function deleteAnnouncerAudio(int $id): void
+    {
+        $announcer = AnnouncerAudio::findOrFail($id);
+        $type = $announcer->type;
+        $isActive = $announcer->is_active;
+
+        DB::transaction(function () use ($announcer, $type, $isActive) {
+            $relativePath = str_replace('/storage/', '', $announcer->file_path);
+            if (Storage::disk('public')->exists($relativePath)) {
+                Storage::disk('public')->delete($relativePath);
+            }
+
+            $announcer->delete();
+
+            // If the deleted announcer audio was active, activate the next most recent one if available
+            if ($isActive) {
+                $nextActive = AnnouncerAudio::where('type', $type)
+                    ->orderBy('created_at', 'desc')
+                    ->first();
+                if ($nextActive) {
+                    $nextActive->update(['is_active' => true]);
+                }
+            }
+        });
+    }
 }

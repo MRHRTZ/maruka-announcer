@@ -11,6 +11,48 @@ window.Maruka.activeAudioType = null;
 window.Maruka.pausedSongByAnnouncer = false;
 window.Maruka.nowPlayingItem = null;
 
+// Registry of preloaded HTML5 Audio objects
+window.preloadedAudios = window.preloadedAudios || {};
+
+window.preloadAudioFiles = function () {
+    // 1. Preload active announcer tracks from window.Maruka.announcerPaths
+    if (window.Maruka && window.Maruka.announcerPaths) {
+        Object.keys(window.Maruka.announcerPaths).forEach(key => {
+            const path = window.Maruka.announcerPaths[key];
+            if (path && !window.preloadedAudios[path]) {
+                const audio = new Audio(path);
+                audio.preload = 'auto';
+                audio.load();
+                window.preloadedAudios[path] = audio;
+            }
+        });
+    }
+
+    // 2. Preload soundboard tracks from /api/soundboard JSON endpoint
+    axios.get('/api/soundboard')
+        .then(response => {
+            const audios = response.data || [];
+            audios.forEach(item => {
+                if (item.file_path && !window.preloadedAudios[item.file_path]) {
+                    const audio = new Audio(item.file_path);
+                    audio.preload = 'auto';
+                    audio.load();
+                    window.preloadedAudios[item.file_path] = audio;
+                }
+            });
+        })
+        .catch(err => {
+            console.error("Failed to preload soundboard audios:", err);
+        });
+};
+
+// Start preloading immediately on load
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', window.preloadAudioFiles);
+} else {
+    window.preloadAudioFiles();
+}
+
 // Map legacy globals to window.Maruka properties via getters/setters
 Object.defineProperty(window, 'activeAudioObj', {
     get() { return window.Maruka.activeAudioObj; },
@@ -437,7 +479,15 @@ window.playWebAudio = function (filePath, type, name) {
         stopLocalAudio();
 
         window.activeAudioType = type;
-        window.activeAudioObj = new Audio(filePath);
+
+        // Check if we have a preloaded audio object for this filePath
+        if (window.preloadedAudios && window.preloadedAudios[filePath]) {
+            window.activeAudioObj = window.preloadedAudios[filePath];
+            // Reset position to start
+            window.activeAudioObj.currentTime = 0;
+        } else {
+            window.activeAudioObj = new Audio(filePath);
+        }
 
         // Set loop value if active
         window.activeAudioObj.loop = !!window.Maruka.isLoopActive;
@@ -467,11 +517,11 @@ window.playWebAudio = function (filePath, type, name) {
         safeSetText('player-time-current', '00:00');
         safeSetStyleWidth('player-progress-bar', '0%');
 
-        window.activeAudioObj.addEventListener('loadedmetadata', function () {
+        window.activeAudioObj.onloadedmetadata = function () {
             safeSetText('player-time-total', formatDuration(Math.round(window.activeAudioObj.duration)));
-        });
+        };
 
-        window.activeAudioObj.addEventListener('error', function (err) {
+        window.activeAudioObj.onerror = function (err) {
             console.error("Audio failed to load:", err);
             showToast('Playback Error', 'Failed to load announcement clip.', 'warning');
             
@@ -525,9 +575,9 @@ window.playWebAudio = function (filePath, type, name) {
                 }
             }
             loadQueueDetails();
-        });
+        };
 
-        window.activeAudioObj.addEventListener('ended', function () {
+        window.activeAudioObj.onended = function () {
             // If we paused a song, resume it automatically
             if (window.pausedSongByAnnouncer) {
                 if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
@@ -583,7 +633,7 @@ window.playWebAudio = function (filePath, type, name) {
                 }
             }
             loadQueueDetails();
-        });
+        };
 
         window.activeAudioObj.play().catch(err => {
             console.error("Audio playback error:", err);
@@ -1157,32 +1207,38 @@ window.updateLockUI = function () {
 };
 
 window.triggerAnnouncer = function (type) {
-    axios.post(`/api/announcer/play/${type}`)
-        .then(res => {
-            const data = res.data;
-            showToast('Triggered', `Playing announcer clip ${data.name}.`, 'success');
+    const path = window.Maruka && window.Maruka.announcerPaths ? window.Maruka.announcerPaths[type] : null;
 
-            // Play using local HTML5 Audio object
-            playWebAudio(data.file_path, 'ANNOUNCER', data.name);
+    if (path) {
+        // Human-friendly names for display
+        let displayName = 'Mulai Announce';
+        if (type === 'END_ANNOUNCE') {
+            displayName = 'Selesai Announce';
+        } else if (type === 'DEPARTURE') {
+            displayName = 'Keberangkatan';
+        }
 
-            // If Safe Mode is ON, transition lock states
-            if (window.Maruka.safeMode) {
-                let nextState = 'START';
-                if (type === 'START_ANNOUNCE') {
-                    nextState = 'END';
-                } else if (type === 'END_ANNOUNCE') {
-                    nextState = 'DEPARTURE';
-                } else if (type === 'DEPARTURE') {
-                    nextState = 'START';
-                }
-                localStorage.setItem('maruka_workflow_state', nextState);
-                updateLockUI();
+        showToast('Triggered', `Playing announcer clip.`, 'success');
+
+        // Play using local HTML5 Audio object immediately
+        playWebAudio(path, 'ANNOUNCER', displayName);
+
+        // If Safe Mode is ON, transition lock states
+        if (window.Maruka.safeMode) {
+            let nextState = 'START';
+            if (type === 'START_ANNOUNCE') {
+                nextState = 'END';
+            } else if (type === 'END_ANNOUNCE') {
+                nextState = 'DEPARTURE';
+            } else if (type === 'DEPARTURE') {
+                nextState = 'START';
             }
-        })
-        .catch(err => {
-            const errMsg = err.response?.data?.error || 'Active recording not uploaded yet.';
-            showToast('Operational Warning', errMsg, 'warning');
-        });
+            localStorage.setItem('maruka_workflow_state', nextState);
+            updateLockUI();
+        }
+    } else {
+        showToast('Operational Warning', 'Active recording not uploaded yet.', 'warning');
+    }
 };
 
 window.triggerEmergencyStop = function () {

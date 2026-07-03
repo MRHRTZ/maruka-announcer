@@ -65,18 +65,30 @@
                                     <h5 class="text-[11px] font-bold text-slate-200 truncate leading-none mb-1">{{ $history->name }}</h5>
                                     <span class="text-[9px] text-slate-450 block">By {{ $history->uploader ? $history->uploader->name : 'System' }} &bull; {{ $history->created_at->diffForHumans() }}</span>
                                 </div>
-                                @if(!$history->is_active)
-                                    @if(!Auth::user()->isGuestOfficer())
-                                        <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
-                                            @csrf
-                                            <button type="submit" class="bg-slate-900 hover:bg-blue-600 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
-                                                Restore
-                                            </button>
-                                        </form>
+                                <div class="flex items-center gap-2">
+                                    @if(!$history->is_active)
+                                        @if(!Auth::user()->isGuestOfficer())
+                                            <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()" class="inline">
+                                                @csrf
+                                                <button type="submit" class="bg-slate-900 hover:bg-blue-600 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
+                                                    Restore
+                                                </button>
+                                            </form>
+                                        @endif
+                                    @else
+                                        <span class="text-[9px] font-bold uppercase text-blue-400 mr-1">Active</span>
                                     @endif
-                                @else
-                                    <span class="text-[9px] font-bold uppercase text-blue-400">Active</span>
-                                @endif
+
+                                    @if(!Auth::user()->isGuestOfficer())
+                                        <form id="delete-form-{{ $history->id }}" action="{{ route('announcer.destroy', $history->id) }}" method="POST" class="hidden">
+                                            @csrf
+                                            @method('DELETE')
+                                        </form>
+                                        <button type="button" onclick="confirmDelete({{ $history->id }}, '{{ addslashes($history->name) }}')" class="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition" title="Delete version">
+                                            <i class="fa-solid fa-trash-can text-xs"></i>
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
                         @empty
                             <p class="text-[10px] text-slate-500 italic">No uploads found.</p>
@@ -141,18 +153,30 @@
                                     <h5 class="text-[11px] font-bold text-slate-200 truncate leading-none mb-1">{{ $history->name }}</h5>
                                     <span class="text-[9px] text-slate-450 block">By {{ $history->uploader ? $history->uploader->name : 'System' }} &bull; {{ $history->created_at->diffForHumans() }}</span>
                                 </div>
-                                @if(!$history->is_active)
-                                    @if(!Auth::user()->isGuestOfficer())
-                                        <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
-                                            @csrf
-                                            <button type="submit" class="bg-slate-900 hover:bg-emerald-605 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
-                                                Restore
-                                            </button>
-                                        </form>
+                                <div class="flex items-center gap-2">
+                                    @if(!$history->is_active)
+                                        @if(!Auth::user()->isGuestOfficer())
+                                            <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()" class="inline">
+                                                @csrf
+                                                <button type="submit" class="bg-slate-900 hover:bg-emerald-605 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
+                                                    Restore
+                                                </button>
+                                            </form>
+                                        @endif
+                                    @else
+                                        <span class="text-[9px] font-bold uppercase text-emerald-400 mr-1">Active</span>
                                     @endif
-                                @else
-                                    <span class="text-[9px] font-bold uppercase text-emerald-400">Active</span>
-                                @endif
+
+                                    @if(!Auth::user()->isGuestOfficer())
+                                        <form id="delete-form-{{ $history->id }}" action="{{ route('announcer.destroy', $history->id) }}" method="POST" class="hidden">
+                                            @csrf
+                                            @method('DELETE')
+                                        </form>
+                                        <button type="button" onclick="confirmDelete({{ $history->id }}, '{{ addslashes($history->name) }}')" class="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition" title="Delete version">
+                                            <i class="fa-solid fa-trash-can text-xs"></i>
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
                         @empty
                             <p class="text-[10px] text-slate-500 italic">No uploads found.</p>
@@ -217,18 +241,30 @@
                                     <h5 class="text-[11px] font-bold text-slate-200 truncate leading-none mb-1">{{ $history->name }}</h5>
                                     <span class="text-[9px] text-slate-455 block">By {{ $history->uploader ? $history->uploader->name : 'System' }} &bull; {{ $history->created_at->diffForHumans() }}</span>
                                 </div>
-                                @if(!$history->is_active)
-                                    @if(!Auth::user()->isGuestOfficer())
-                                        <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()">
-                                            @csrf
-                                            <button type="submit" class="bg-slate-900 hover:bg-purple-650 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
-                                                Restore
-                                            </button>
-                                        </form>
+                                <div class="flex items-center gap-2">
+                                    @if(!$history->is_active)
+                                        @if(!Auth::user()->isGuestOfficer())
+                                            <form action="{{ route('announcer.restore', $history->id) }}" method="POST" onclick="event.stopPropagation()" class="inline">
+                                                @csrf
+                                                <button type="submit" class="bg-slate-900 hover:bg-purple-650 text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] font-bold transition">
+                                                    Restore
+                                                </button>
+                                            </form>
+                                        @endif
+                                    @else
+                                        <span class="text-[9px] font-bold uppercase text-purple-400 mr-1">Active</span>
                                     @endif
-                                @else
-                                    <span class="text-[9px] font-bold uppercase text-purple-400">Active</span>
-                                @endif
+
+                                    @if(!Auth::user()->isGuestOfficer())
+                                        <form id="delete-form-{{ $history->id }}" action="{{ route('announcer.destroy', $history->id) }}" method="POST" class="hidden">
+                                            @csrf
+                                            @method('DELETE')
+                                        </form>
+                                        <button type="button" onclick="confirmDelete({{ $history->id }}, '{{ addslashes($history->name) }}')" class="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition" title="Delete version">
+                                            <i class="fa-solid fa-trash-can text-xs"></i>
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
                         @empty
                             <p class="text-[10px] text-slate-500 italic">No uploads found.</p>
@@ -262,4 +298,20 @@
 
     </div>
 </div>
+
+@if(!Auth::user()->isGuestOfficer())
+<script>
+    function confirmDelete(id, name) {
+        window.openConfirmModal({
+            title: 'Hapus Audio Announcer',
+            message: `Apakah Anda yakin ingin menghapus audio "${name}" secara permanen?`,
+            confirmText: 'Hapus',
+            type: 'danger',
+            onConfirm: function() {
+                document.getElementById(`delete-form-${id}`).submit();
+            }
+        });
+    }
+</script>
+@endif
 @endsection

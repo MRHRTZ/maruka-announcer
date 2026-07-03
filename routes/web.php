@@ -91,6 +91,23 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/bugs/{bugReport}/status', [BugReportController::class, 'updateStatus'])->name('bugs.status');
     });
 
+    Route::get('/storage/{path}', function ($path) {
+        $path = str_replace(['../', '..\\'], '', $path);
+        $paths = [
+            storage_path("app/public/{$path}"),
+            public_path("storage/{$path}"),
+            base_path("public/storage/{$path}"),
+        ];
+
+        foreach ($paths as $p) {
+            if (file_exists($p) && is_file($p)) {
+                return response()->file($p);
+            }
+        }
+
+        abort(404);
+    })->where('path', '.*');
+
     // Operation Center Routes (Requires Geofence validation)
     Route::middleware(['geofence'])->group(function () {
         
@@ -104,6 +121,7 @@ Route::middleware(['auth'])->group(function () {
         Route::middleware(['role:OWNER,ADMIN,USER,GUEST_OFFICER'])->group(function () {
             Route::post('/announcer/upload', [AnnouncerController::class, 'upload'])->name('announcer.upload');
             Route::post('/announcer/{id}/restore', [AnnouncerController::class, 'restore'])->name('announcer.restore');
+            Route::delete('/announcer/{id}', [AnnouncerController::class, 'destroy'])->name('announcer.destroy');
             Route::post('/settings/update', [SettingsController::class, 'update'])->name('settings.update');
             Route::post('/api/settings/safe-mode', [SettingsController::class, 'toggleSafeMode']);
             

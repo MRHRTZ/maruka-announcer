@@ -427,6 +427,12 @@
             $settingsService = app(\App\Services\SettingsService::class);
             $audioFadeInDuration = $settingsService->getAudioFadeInDuration();
             $audioFadeOutDuration = $settingsService->getAudioFadeOutDuration();
+
+            // Resolve AnnouncerService and fetch active tracks
+            $announcerService = app(\App\Services\AnnouncerService::class);
+            $activeStart = $announcerService->getActiveAudio('START_ANNOUNCE');
+            $activeEnd = $announcerService->getActiveAudio('END_ANNOUNCE');
+            $activeDeparture = $announcerService->getActiveAudio('DEPARTURE');
         @endphp
 
         // Store user role and state on window
@@ -444,7 +450,12 @@
             isLoopActive: false,
             stationName: "{{ App\Models\Setting::getValue('station_name', 'Maruka Central Station') }}",
             audioFadeInDuration: {{ $audioFadeInDuration }},
-            audioFadeOutDuration: {{ $audioFadeOutDuration }}
+            audioFadeOutDuration: {{ $audioFadeOutDuration }},
+            announcerPaths: {
+                START_ANNOUNCE: "{{ $activeStart ? $activeStart->file_path : '' }}",
+                END_ANNOUNCE: "{{ $activeEnd ? $activeEnd->file_path : '' }}",
+                DEPARTURE: "{{ $activeDeparture ? $activeDeparture->file_path : '' }}"
+            }
         };
 
 
