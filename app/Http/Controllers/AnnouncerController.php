@@ -94,4 +94,13 @@ class AnnouncerController extends Controller
             ], 404);
         }
     }
+
+    /**
+     * Delete an announcer audio version.
+     */
+    public function destroy(int $id)
+    {
+        $this->announcerService->deleteAnnouncerAudio($id);
+        return redirect()->back()->with('success', 'Announcer audio deleted successfully.');
+    }
 }
