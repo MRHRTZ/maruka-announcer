@@ -135,8 +135,6 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/api/playlists/{id}/reorder', [PlaylistController::class, 'reorder']);
             Route::post('/api/playlists/{id}/randomize', [PlaylistController::class, 'randomize']);
             Route::post('/api/playlists/generate', [PlaylistController::class, 'generate']);
-            Route::post('/api/playlists/generate/start', [PlaylistController::class, 'generateStart']);
-            Route::post('/api/playlists/generate/step', [PlaylistController::class, 'generateStep']);
 
             // Soundboard modifying
             Route::post('/soundboard/upload', [SoundboardController::class, 'upload'])->name('soundboard.upload');
