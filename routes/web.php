@@ -168,6 +168,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/api/queue/reorder', [QueueController::class, 'reorder']);
         Route::delete('/api/queue/{id}', [QueueController::class, 'destroy']);
         Route::delete('/api/queue', [QueueController::class, 'clear']);
+        Route::post('/api/queue/recommendations', [QueueController::class, 'appendRecommendations']);
 
         // YTMusic Catalog Integrations
         Route::get('/api/ytmusic/search', [YTMusicController::class, 'search']);

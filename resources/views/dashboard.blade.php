@@ -178,6 +178,13 @@
                             <p class="text-xs font-semibold">Play queue is currently empty.</p>
                         </div>
                     </div>
+
+                    <!-- Manual Recommendations Trigger -->
+                    <div class="mt-3 pt-3 border-t border-slate-800 flex justify-end select-none shrink-0">
+                        <button id="btn-manual-recommendations" onclick="window.addManualRecommendations()" class="bg-purple-600/15 hover:bg-purple-600 text-purple-400 hover:text-white border border-purple-900/40 hover:border-purple-500 px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 focus:outline-none">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Add Recommendations
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Tab Content: SOUNDBOARD -->
