@@ -211,8 +211,8 @@
 </div>
 
 <script>
-    let activePlaylistId = null;
-    let selectedSeedSong = null;
+    var activePlaylistId = null;
+    var selectedSeedSong = null;
 
     function openCreateModal() {
         document.getElementById('create-modal-title').innerText = 'Create New Playlist';
@@ -530,8 +530,6 @@
         cancelBtn.disabled = true;
         progressArea.classList.remove('hidden');
 
-        const totalSteps = parseInt(count);
-
         const payload = {
             ytmusic_id: selectedSeedSong.ytmusic_id,
             title: selectedSeedSong.title,
@@ -540,61 +538,49 @@
             thumbnail: selectedSeedSong.thumbnail,
             duration: selectedSeedSong.duration,
             metadata: selectedSeedSong.metadata,
-            count: totalSteps
+            count: parseInt(count)
         };
 
-        function updateProgress(percent, statusText) {
-            if (progressPercent) progressPercent.innerText = Math.round(percent);
-            if (progressStatus) progressStatus.innerText = statusText;
-            if (progressBarInner) progressBarInner.style.width = `${percent}%`;
-        }
+        if (progressPercent) progressPercent.innerText = '0';
+        if (progressStatus) progressStatus.innerText = 'Connecting to YouTube Music...';
+        if (progressBarInner) progressBarInner.style.width = '5%';
 
-        updateProgress(0, 'Initializing generator...');
+        let currentPercent = 5;
+        const progressInterval = setInterval(() => {
+            if (currentPercent < 90) {
+                currentPercent += Math.floor(Math.random() * 10) + 2;
+                if (currentPercent > 90) currentPercent = 90;
+                if (progressPercent) progressPercent.innerText = currentPercent;
+                if (progressBarInner) progressBarInner.style.width = `${currentPercent}%`;
+                
+                if (currentPercent > 35) {
+                    if (progressStatus) progressStatus.innerText = 'Fetching recommendations in bulk...';
+                }
+                if (currentPercent > 70) {
+                    if (progressStatus) progressStatus.innerText = 'Assembling playlist and saving entries...';
+                }
+            }
+        }, 150);
 
-        window.axios.post('/api/playlists/generate/start', payload)
+        window.axios.post('/api/playlists/generate', payload)
             .then(res => {
-                const data = res.data.data;
-                runGenerationStep(data);
-            })
-            .catch(err => {
-                console.error(err);
-                showToast('Error', 'Failed to initialize playlist generation.', 'danger');
-                resetGeneratorUI();
-            });
-
-        function runGenerationStep(stepData) {
-            const currentPos = stepData.next_position - 1;
-            const percent = (currentPos / totalSteps) * 100;
-            
-            updateProgress(percent, `Added track ${currentPos} of ${totalSteps}...`);
-
-            if (currentPos >= totalSteps) {
+                clearInterval(progressInterval);
+                if (progressPercent) progressPercent.innerText = '100';
+                if (progressStatus) progressStatus.innerText = 'Playlist generated!';
+                if (progressBarInner) progressBarInner.style.width = '100%';
+                
                 showToast('Success', 'Playlist chain generated successfully.', 'success');
                 setTimeout(() => {
                     closeGeneratorModal();
                     window.location.reload();
                 }, 800);
-                return;
-            }
-
-            window.axios.post('/api/playlists/generate/step', {
-                playlist_id: stepData.playlist_id,
-                current_ytmusic_id: stepData.current_ytmusic_id,
-                added_ytmusic_ids: stepData.added_ytmusic_ids,
-                next_position: stepData.next_position
-            })
-            .then(res => {
-                runGenerationStep(res.data.data);
             })
             .catch(err => {
+                clearInterval(progressInterval);
                 console.error(err);
-                showToast('Error', `Failed at step ${currentPos + 1}. Saving partial playlist.`, 'warning');
-                setTimeout(() => {
-                    closeGeneratorModal();
-                    window.location.reload();
-                }, 2000);
+                showToast('Error', 'Failed to generate playlist.', 'danger');
+                resetGeneratorUI();
             });
-        }
 
         function resetGeneratorUI() {
             submitBtn.disabled = false;

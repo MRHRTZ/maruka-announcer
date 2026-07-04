@@ -51,29 +51,16 @@ class PlaylistGeneratorService
 
             $addedYtIds = [$initialSong->ytmusic_id];
             $currentYtId = $initialSong->ytmusic_id;
+            $pos = 2;
+            $maxAttempts = 5;
+            $attempts = 0;
 
-            // 4. Generate next songs via chain recommendations
-            for ($pos = 2; $pos <= $totalCount; $pos++) {
+            // 4. Generate next songs via bulk/batch recommendations
+            while ($pos <= $totalCount && $attempts < $maxAttempts) {
                 $recs = $this->recommendationService->getRecommendations($currentYtId, 25);
                 
-                $nextSongData = null;
-                if (!empty($recs)) {
-                    // Try to find a song that hasn't been added yet
-                    foreach ($recs as $rec) {
-                        if (!in_array($rec['ytmusic_id'], $addedYtIds)) {
-                            $nextSongData = $rec;
-                            break;
-                        }
-                    }
-
-                    // If all recommendations are already added, fallback to the first recommendation
-                    if (!$nextSongData) {
-                        $nextSongData = $recs[0];
-                    }
-                }
-
-                // If we absolutely couldn't get any recommendations, backtrack to a random song in the list
-                if (!$nextSongData) {
+                if (empty($recs)) {
+                    // Backtrack to a random song in the playlist to get a new seed
                     if ($pos > 2) {
                         $prevItem = PlaylistItem::where('playlist_id', $playlist->id)
                             ->where('position', rand(1, $pos - 1))
@@ -81,149 +68,70 @@ class PlaylistGeneratorService
                             ->first();
                         if ($prevItem) {
                             $currentYtId = $prevItem->song->ytmusic_id;
-                            $pos--;
+                            $attempts++;
                             continue;
                         }
                     }
                     break;
                 }
 
-                // Save next song
-                $nextSong = Song::updateOrCreate(
-                    ['ytmusic_id' => $nextSongData['ytmusic_id']],
-                    [
-                        'title' => $nextSongData['title'],
-                        'artist' => $nextSongData['artist'],
-                        'album' => $nextSongData['album'] ?? null,
-                        'thumbnail' => $nextSongData['thumbnail'] ?? null,
-                        'duration' => $nextSongData['duration'] ?? null,
-                        'metadata' => $nextSongData['metadata'] ?? null,
-                    ]
-                );
+                $addedInThisBatch = 0;
+                $lastAddedYtId = null;
 
-                // Add to playlist
-                PlaylistItem::create([
-                    'playlist_id' => $playlist->id,
-                    'song_id' => $nextSong->id,
-                    'position' => $pos,
-                ]);
+                foreach ($recs as $rec) {
+                    if ($pos > $totalCount) {
+                        break;
+                    }
 
-                $addedYtIds[] = $nextSong->ytmusic_id;
-                $currentYtId = $nextSong->ytmusic_id;
-            }
+                    if (!in_array($rec['ytmusic_id'], $addedYtIds)) {
+                        // Save song
+                        $nextSong = Song::updateOrCreate(
+                            ['ytmusic_id' => $rec['ytmusic_id']],
+                            [
+                                'title' => $rec['title'],
+                                'artist' => $rec['artist'],
+                                'album' => $rec['album'] ?? null,
+                                'thumbnail' => $rec['thumbnail'] ?? null,
+                                'duration' => $rec['duration'] ?? null,
+                                'metadata' => $rec['metadata'] ?? null,
+                            ]
+                        );
 
-            return $playlist;
-        });
-    }
+                        // Add to playlist
+                        PlaylistItem::create([
+                            'playlist_id' => $playlist->id,
+                            'song_id' => $nextSong->id,
+                            'position' => $pos,
+                        ]);
 
-    public function generatePlaylistStart(User $user, array $initialSongData, int $totalCount): array
-    {
-        return DB::transaction(function () use ($user, $initialSongData, $totalCount) {
-            // 1. Save initial song
-            $initialSong = Song::updateOrCreate(
-                ['ytmusic_id' => $initialSongData['ytmusic_id']],
-                [
-                    'title' => $initialSongData['title'],
-                    'artist' => $initialSongData['artist'],
-                    'album' => $initialSongData['album'] ?? null,
-                    'thumbnail' => $initialSongData['thumbnail'] ?? null,
-                    'duration' => $initialSongData['duration'] ?? null,
-                    'metadata' => $initialSongData['metadata'] ?? null,
-                ]
-            );
+                        $addedYtIds[] = $rec['ytmusic_id'];
+                        $lastAddedYtId = $rec['ytmusic_id'];
+                        $pos++;
+                        $addedInThisBatch++;
+                    }
+                }
 
-            // 2. Create the Playlist record
-            $playlistName = 'Auto: ' . $initialSong->title . ' - ' . $initialSong->artist;
-            $playlist = Playlist::create([
-                'name' => $playlistName,
-                'description' => 'Automatically generated chain recommendation starting with ' . $initialSong->title . '.',
-                'is_generated' => true,
-                'created_by' => $user->id,
-            ]);
-
-            // 3. Add initial song to playlist
-            PlaylistItem::create([
-                'playlist_id' => $playlist->id,
-                'song_id' => $initialSong->id,
-                'position' => 1,
-            ]);
-
-            return [
-                'playlist_id' => $playlist->id,
-                'current_ytmusic_id' => $initialSong->ytmusic_id,
-                'added_ytmusic_ids' => [$initialSong->ytmusic_id],
-                'total_count' => $totalCount,
-                'next_position' => 2,
-            ];
-        });
-    }
-
-    public function generatePlaylistStep(int $playlistId, string $currentYtId, array $addedYtIds, int $nextPosition): array
-    {
-        $recs = $this->recommendationService->getRecommendations($currentYtId, 25);
-        
-        $nextSongData = null;
-        if (!empty($recs)) {
-            // Try to find a song that hasn't been added yet
-            foreach ($recs as $rec) {
-                if (!in_array($rec['ytmusic_id'], $addedYtIds)) {
-                    $nextSongData = $rec;
+                if ($addedInThisBatch > 0) {
+                    $currentYtId = $lastAddedYtId;
+                    $attempts = 0; // reset attempts since we made progress
+                } else {
+                    // Backtrack to a random song in the playlist
+                    if ($pos > 2) {
+                        $prevItem = PlaylistItem::where('playlist_id', $playlist->id)
+                            ->where('position', rand(1, $pos - 1))
+                            ->with('song')
+                            ->first();
+                        if ($prevItem) {
+                            $currentYtId = $prevItem->song->ytmusic_id;
+                            $attempts++;
+                            continue;
+                        }
+                    }
                     break;
                 }
             }
 
-            // If all recommendations are already added, fallback to the first recommendation
-            if (!$nextSongData) {
-                $nextSongData = $recs[0];
-            }
-        }
-
-        // If we absolutely couldn't get any recommendations, backtrack to a random song in the list
-        if (!$nextSongData) {
-            if ($nextPosition > 2) {
-                $prevItem = PlaylistItem::where('playlist_id', $playlistId)
-                    ->where('position', rand(1, $nextPosition - 1))
-                    ->with('song')
-                    ->first();
-                if ($prevItem) {
-                    return [
-                        'playlist_id' => $playlistId,
-                        'current_ytmusic_id' => $prevItem->song->ytmusic_id,
-                        'added_ytmusic_ids' => $addedYtIds,
-                        'next_position' => $nextPosition,
-                    ];
-                }
-            }
-            throw new \Exception("Could not find any recommendations to continue the chain.");
-        }
-
-        // Save next song
-        $nextSong = Song::updateOrCreate(
-            ['ytmusic_id' => $nextSongData['ytmusic_id']],
-            [
-                'title' => $nextSongData['title'],
-                'artist' => $nextSongData['artist'],
-                'album' => $nextSongData['album'] ?? null,
-                'thumbnail' => $nextSongData['thumbnail'] ?? null,
-                'duration' => $nextSongData['duration'] ?? null,
-                'metadata' => $nextSongData['metadata'] ?? null,
-            ]
-        );
-
-        // Add to playlist
-        PlaylistItem::create([
-            'playlist_id' => $playlistId,
-            'song_id' => $nextSong->id,
-            'position' => $nextPosition,
-        ]);
-
-        $addedYtIds[] = $nextSong->ytmusic_id;
-
-        return [
-            'playlist_id' => $playlistId,
-            'current_ytmusic_id' => $nextSong->ytmusic_id,
-            'added_ytmusic_ids' => $addedYtIds,
-            'next_position' => $nextPosition + 1,
-        ];
+            return $playlist;
+        });
     }
 }
