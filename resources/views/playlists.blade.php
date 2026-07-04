@@ -203,7 +203,7 @@
             <button onclick="closeGeneratorModal()" class="px-4 py-2 bg-slate-850 hover:bg-slate-800 rounded-xl text-xs font-bold text-slate-300 transition" id="gen-cancel-btn">
                 Cancel
             </button>
-            <button id="btn-submit-generator" onclick="submitGenerator()" class="px-4 py-2 bg-purple-650 hover:bg-purple-600 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-purple-500/10 flex items-center gap-1.5" disabled>
+            <button id="btn-submit-generator" onclick="submitGenerator()" class="px-4 py-2 bg-purple-650 hover:bg-purple-600 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-purple-500/10 flex items-center gap-1.5">
                 <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Playlist
             </button>
         </div>
@@ -243,7 +243,7 @@
         document.getElementById('gen-count-input').value = 50;
         document.getElementById('gen-count-number').value = 50;
         document.getElementById('gen-cancel-btn').disabled = false;
-        document.getElementById('btn-submit-generator').disabled = true;
+        document.getElementById('btn-submit-generator').disabled = false;
         document.getElementById('generator-modal').classList.remove('hidden');
     }
 
@@ -511,11 +511,14 @@
     function clearSelectedSeed() {
         selectedSeedSong = null;
         document.getElementById('selected-seed-display').classList.add('hidden');
-        document.getElementById('btn-submit-generator').disabled = true;
+        document.getElementById('btn-submit-generator').disabled = false;
     }
 
     function submitGenerator() {
-        if (!selectedSeedSong) return;
+        if (!selectedSeedSong) {
+            showToast('Warning', 'Please search and select a seed song first.', 'warning');
+            return;
+        }
 
         const count = document.getElementById('gen-count-input').value;
         const submitBtn = document.getElementById('btn-submit-generator');
