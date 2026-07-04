@@ -526,7 +526,7 @@ window.playWebAudio = function (filePath, type, name) {
             showToast('Playback Error', 'Failed to load announcement clip.', 'warning');
             
             // Restore deck state
-            if (window.pausedSongByAnnouncer) {
+            if (window.pausedSongByAnnouncer && window.activeAudioType !== 'ANNOUNCER') {
                 if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
                     window.ytPlayer.setVolume(0);
                     window.ytPlayer.playVideo();
@@ -545,15 +545,25 @@ window.playWebAudio = function (filePath, type, name) {
                     safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
                 }
             } else {
+                const wasPausedByAnnouncer = window.pausedSongByAnnouncer && window.activeAudioType === 'ANNOUNCER';
+                window.pausedSongByAnnouncer = false;
+
                 if (window.nowPlayingItem) {
                     window.activeAudioType = 'SONG';
                     safeSetText('player-title', window.nowPlayingItem.title);
                     safeSetText('player-artist', window.nowPlayingItem.artist);
                     safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
                     safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-                    safeSetText('indicator-deck-type', 'DECK LOADED');
-                    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
-                    syncDeckDot('LOADED');
+                    
+                    if (wasPausedByAnnouncer) {
+                        safeSetText('indicator-deck-type', 'DECK PAUSED');
+                        safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                        syncDeckDot('PAUSED');
+                    } else {
+                        safeSetText('indicator-deck-type', 'DECK LOADED');
+                        safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                        syncDeckDot('LOADED');
+                    }
 
                     const playIcon = document.getElementById('player-play-icon');
                     if (playIcon) {
@@ -579,7 +589,7 @@ window.playWebAudio = function (filePath, type, name) {
 
         window.activeAudioObj.onended = function () {
             // If we paused a song, resume it automatically
-            if (window.pausedSongByAnnouncer) {
+            if (window.pausedSongByAnnouncer && window.activeAudioType !== 'ANNOUNCER') {
                 if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
                     window.ytPlayer.setVolume(0);
                     window.ytPlayer.playVideo();
@@ -599,6 +609,9 @@ window.playWebAudio = function (filePath, type, name) {
                     safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
                 }
             } else {
+                const wasPausedByAnnouncer = window.pausedSongByAnnouncer && window.activeAudioType === 'ANNOUNCER';
+                window.pausedSongByAnnouncer = false;
+
                 // No paused song by announcer. Check if there's a cued song in the deck
                 if (window.nowPlayingItem) {
                     window.activeAudioType = 'SONG';
@@ -606,9 +619,16 @@ window.playWebAudio = function (filePath, type, name) {
                     safeSetText('player-artist', window.nowPlayingItem.artist);
                     safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
                     safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-                    safeSetText('indicator-deck-type', 'DECK LOADED');
-                    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
-                    syncDeckDot('LOADED');
+                    
+                    if (wasPausedByAnnouncer) {
+                        safeSetText('indicator-deck-type', 'DECK PAUSED');
+                        safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                        syncDeckDot('PAUSED');
+                    } else {
+                        safeSetText('indicator-deck-type', 'DECK LOADED');
+                        safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                        syncDeckDot('LOADED');
+                    }
 
                     // Sync play/pause button state back to play icon since it's only cued (not playing)
                     const playIcon = document.getElementById('player-play-icon');
@@ -849,13 +869,28 @@ window.toggleStopOnEnd = function () {
 };
 
 // 3. Queue Logic
-window.loadQueueDetails = function () {
+window.loadQueueDetails = function (forceSpinner = false) {
     const list = document.getElementById('queue-items-list');
     if (!list) return;
+
+    const isPlaceholder = list.querySelector('.fa-list-ol') !== null;
+    const isEmpty = list.children.length === 0 || isPlaceholder;
+
+    if (forceSpinner || isEmpty) {
+        list.innerHTML = `
+            <div class="h-full flex flex-col items-center justify-center text-center p-8 select-none text-slate-500">
+                <i class="fa-solid fa-spinner animate-spin text-2xl mb-3 text-blue-500"></i>
+                <p class="text-xs font-semibold">Updating play queue...</p>
+            </div>
+        `;
+    }
 
     axios.get('/api/queue')
         .then(res => {
             const data = res.data;
+            if (window.Maruka && data.recommendations_count !== undefined) {
+                window.Maruka.recommendationsLimit = data.recommendations_count;
+            }
             const nextQueue = data.next_queue;
             const nowPlaying = data.now_playing;
 
@@ -1028,6 +1063,72 @@ window.loadPlaylistToQueue = function (playlistId) {
             window.hideLoadingOverlay();
         }
     })();
+};
+window.addManualRecommendations = function () {
+    const btn = document.getElementById('btn-manual-recommendations');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fa-solid fa-spinner animate-spin mr-1.5"></i> Adding...`;
+    }
+
+    const list = document.getElementById('queue-items-list');
+    if (list) {
+        // If empty placeholder is shown, clear it
+        if (list.querySelector('.fa-list-ol')) {
+            list.innerHTML = '';
+        }
+
+        const count = window.Maruka && window.Maruka.recommendationsLimit ? window.Maruka.recommendationsLimit : 5;
+
+        const shimmerHtml = `
+            <div class="shimmer-card flex items-center justify-between p-2 sm:p-3 bg-slate-950/40 border border-slate-900 rounded-xl sm:rounded-2xl gap-1.5 opacity-70">
+                <div class="flex items-center gap-2 sm:gap-3 overflow-hidden min-w-0 flex-1">
+                    <span class="w-3 sm:w-4 bg-slate-900 h-3 rounded shrink-0 shimmer-sweep"></span>
+                    <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-md sm:rounded-lg bg-slate-900 shrink-0 border border-slate-850 shimmer-sweep"></div>
+                    <div class="overflow-hidden min-w-0 flex-1 space-y-2">
+                        <div class="h-2.5 bg-slate-900 rounded w-2/3 shimmer-sweep"></div>
+                        <div class="h-2 bg-slate-900 rounded w-1/3 shimmer-sweep"></div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                    <div class="h-2 bg-slate-900 rounded w-6 hidden sm:inline shimmer-sweep"></div>
+                    <div class="w-6 h-6 bg-slate-900 rounded-lg shimmer-sweep"></div>
+                </div>
+            </div>
+        `;
+
+        // Append shimmers equal to recommendation setting limit
+        let shimmers = '';
+        for (let i = 0; i < count; i++) {
+            shimmers += shimmerHtml;
+        }
+        list.insertAdjacentHTML('beforeend', shimmers);
+
+        // Smooth scroll to bottom
+        setTimeout(() => {
+            list.scrollTo({
+                top: list.scrollHeight,
+                behavior: 'smooth'
+            });
+        }, 50);
+    }
+
+    axios.post('/api/queue/recommendations')
+        .then(res => {
+            showToast('Added', res.data.message || 'Recommendations added successfully.', 'success');
+            loadQueueDetails(false);
+        })
+        .catch(err => {
+            const errMsg = err.response?.data?.message || 'Failed to add recommendations.';
+            showToast('Warning', errMsg, 'warning');
+            loadQueueDetails(false);
+        })
+        .finally(() => {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> Add Recommendations`;
+            }
+        });
 };
 
 window.removeQueueItem = function (id) {

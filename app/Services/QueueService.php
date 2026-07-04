@@ -209,6 +209,78 @@ class QueueService
     }
 
     /**
+     * Manually append recommendations to the queue based on the last song.
+     */
+    public function appendManualRecommendations(User $user): bool
+    {
+        $queue = $this->getActiveQueue($user);
+        
+        // Find the last song in the queue to recommend based on (played or unplayed)
+        $lastItem = QueueItem::where('queue_id', $queue->id)
+            ->with('song')
+            ->orderBy('position', 'desc')
+            ->first();
+            
+        if (!$lastItem || !$lastItem->song || empty($lastItem->song->ytmusic_id)) {
+            return false;
+        }
+
+        $limit = (int) \App\Models\Setting::getValue('recommendations_count', '5');
+        
+        // Fetch recommendations using YTMusic API
+        $recs = $this->recommendationService->getRecommendations($lastItem->song->ytmusic_id, $limit);
+        
+        if (empty($recs)) {
+            return false;
+        }
+
+        $nextPos = $lastItem->position + 1;
+        $count = 0;
+        
+        foreach ($recs as $rec) {
+            if ($count >= $limit) {
+                break;
+            }
+            
+            // Check if we already have this song in the unplayed queue to avoid duplicates
+            $alreadyInQueue = QueueItem::where('queue_id', $queue->id)
+                ->where('is_played', false)
+                ->whereHas('song', function ($query) use ($rec) {
+                    $query->where('ytmusic_id', $rec['ytmusic_id']);
+                })
+                ->exists();
+                
+            if ($alreadyInQueue) {
+                continue;
+            }
+            
+            $song = Song::updateOrCreate(
+                ['ytmusic_id' => $rec['ytmusic_id']],
+                [
+                    'title' => $rec['title'],
+                    'artist' => $rec['artist'],
+                    'album' => $rec['album'] ?? null,
+                    'thumbnail' => $rec['thumbnail'] ?? null,
+                    'duration' => $rec['duration'] ?? null,
+                    'metadata' => $rec['metadata'] ?? null,
+                ]
+            );
+            
+            QueueItem::create([
+                'queue_id' => $queue->id,
+                'song_id' => $song->id,
+                'position' => $nextPos++,
+                'is_played' => false,
+                'is_recommended' => true,
+            ]);
+            
+            $count++;
+        }
+
+        return $count > 0;
+    }
+
+    /**
      * Get the current now playing and full queue list.
      */
     public function getQueueDetails(User $user): array
@@ -229,6 +301,7 @@ class QueueService
             'now_playing_item_id' => $nowPlaying ? $nowPlaying->id : null,
             'next_queue' => $nextQueue,
             'full_queue' => $items,
+            'recommendations_count' => (int) \App\Models\Setting::getValue('recommendations_count', '5'),
         ];
     }
 }

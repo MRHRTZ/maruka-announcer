@@ -113,4 +113,22 @@ class QueueController extends Controller
             'message' => 'Queue cleared successfully'
         ]);
     }
+
+    public function appendRecommendations()
+    {
+        $user = Auth::user();
+        $success = $this->queueService->appendManualRecommendations($user);
+
+        if ($success) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Recommendations added manually.'
+            ]);
+        } else {
+            return response()->json([
+                'success' => false,
+                'message' => 'No recommendations could be added (check if queue is empty or recommendations already exist).'
+            ], 400);
+        }
+    }
 }

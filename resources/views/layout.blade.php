@@ -451,6 +451,7 @@
             stationName: "{{ App\Models\Setting::getValue('station_name', 'Maruka Central Station') }}",
             audioFadeInDuration: {{ $audioFadeInDuration }},
             audioFadeOutDuration: {{ $audioFadeOutDuration }},
+            recommendationsLimit: {{ (int) App\Models\Setting::getValue('recommendations_count', '5') }},
             announcerPaths: {
                 START_ANNOUNCE: "{{ $activeStart ? $activeStart->file_path : '' }}",
                 END_ANNOUNCE: "{{ $activeEnd ? $activeEnd->file_path : '' }}",
