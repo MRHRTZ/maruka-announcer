@@ -161,12 +161,11 @@ jobs:
           sed -i "s|__DIR__.'/../|__DIR__.'/|g" index.php
 
       # ----------------- FTP DEPLOY -----------------
-      - name: 🚀 Deploy via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v3.1.1
-        with:
-          ftp-server: ${{ secrets.FTP_SERVER }}
-          ftp-username: ${{ secrets.FTP_USERNAME }}
-          ftp-password: ${{ secrets.FTP_PASSWORD }}
-          ftp-port: ${{ secrets.FTP_PORT || 21 }}
-          local-dir: ./
-          server-dir: ${{ secrets.FTP_TARGET_DIR || '/' }}
+      - name: 🚀 Deploy to CPanel
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ secrets.FTP_PORT || 21 }}
+          FTP_TARGET_DIR: ${{ secrets.FTP_TARGET_DIR || '/' }}
+        run: npm run deploy
