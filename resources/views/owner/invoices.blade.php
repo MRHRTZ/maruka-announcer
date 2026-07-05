@@ -86,11 +86,7 @@
                                         </button>
                                     </form>
 
-                                    @if ($invoice->payment_url)
-                                        <a href="{{ $invoice->payment_url }}" target="_blank" class="inline-block px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-750 rounded-lg font-bold text-[10px] transition-all">
-                                            <i class="fa-solid fa-up-right-from-square"></i> Link Xendit
-                                        </a>
-                                    @endif
+
                                 @else
                                     <span class="text-[10px] text-slate-500">
                                         Lunas pada: {{ $invoice->paid_at ? \Carbon\Carbon::parse($invoice->paid_at)->format('d M Y H:i') : '-' }}

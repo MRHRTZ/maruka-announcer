@@ -9,7 +9,6 @@ use App\Services\AuditLogService;
 use App\Services\SettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 
 class BillingController extends Controller
 {
@@ -50,7 +49,7 @@ class BillingController extends Controller
     }
 
     /**
-     * Trigger invoice generation and Xendit payment URL.
+     * Trigger invoice generation for manual billing.
      */
     public function pay(Request $request)
     {
@@ -80,59 +79,4 @@ class BillingController extends Controller
         }
     }
 
-    /**
-     * Render mock payment portal for development sandbox.
-     */
-    public function mockPaymentForm(string $externalId)
-    {
-        $invoice = Invoice::where('invoice_number', $externalId)->firstOrFail();
-        return view('billing.mock_payment', compact('invoice'));
-    }
-
-    /**
-     * Submit mock payment completion.
-     */
-    public function mockPaymentSubmit(string $externalId)
-    {
-        $invoice = Invoice::where('invoice_number', $externalId)->firstOrFail();
-
-        try {
-            $this->invoiceService->markAsPaid($invoice, 'MOCK_SANDBOX_PAYMENT');
-            $this->auditLogService->log('Billing Payment Mock', "Simulasi pembayaran lunas untuk invoice {$invoice->invoice_number}.", $invoice->station_id);
-
-            return redirect()->route('billing.index')->with('success', 'Simulasi pembayaran berhasil! Lisensi stasiun Anda telah diaktifkan.');
-        } catch (\Exception $e) {
-            return back()->with('error', $e->getMessage());
-        }
-    }
-
-    /**
-     * Xendit webhook callback endpoint.
-     */
-    public function webhook(Request $request)
-    {
-        // Get callback token to verify authenticity
-        $callbackToken = $request->header('x-callback-token');
-        $expectedToken = env('XENDIT_CALLBACK_TOKEN');
-
-        if ($expectedToken && $callbackToken !== $expectedToken) {
-            Log::warning('Unauthorized Xendit callback attempt.');
-            return response()->json(['message' => 'Unauthorized'], 401);
-        }
-
-        $data = $request->all();
-        $externalId = $data['external_id'] ?? null;
-        $status = $data['status'] ?? null;
-
-        if ($externalId && $status === 'PAID') {
-            $invoice = Invoice::where('invoice_number', $externalId)->first();
-            if ($invoice) {
-                $this->invoiceService->markAsPaid($invoice, 'XENDIT_CALLBACK', $data);
-                Log::info("Invoice {$externalId} successfully paid via Xendit webhook.");
-                return response()->json(['message' => 'Success']);
-            }
-        }
-
-        return response()->json(['message' => 'Invoice not found or status not paid'], 400);
-    }
 }

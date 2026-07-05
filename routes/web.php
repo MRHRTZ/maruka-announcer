@@ -25,13 +25,6 @@ Route::post('/register', [AuthController::class, 'register'])->name('register');
 Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('google_login');
 Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('google_callback');
 
-// Xendit Billing Webhook Callback (No Auth)
-Route::post('/billing/callback', [BillingController::class, 'webhook'])->name('billing.webhook');
-
-// Mock payment simulator sandbox
-Route::get('/billing/mock-payment/{external_id}', [BillingController::class, 'mockPaymentForm'])->name('billing.mock_payment');
-Route::post('/billing/mock-payment/{external_id}', [BillingController::class, 'mockPaymentSubmit']);
-
 // Authenticated Routes
 Route::middleware(['auth'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');

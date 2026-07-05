@@ -15,8 +15,6 @@ class Invoice extends Model
         'amount',
         'status',
         'due_date',
-        'xendit_invoice_id',
-        'payment_url',
     ];
 
     protected $casts = [

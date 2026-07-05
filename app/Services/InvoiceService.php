@@ -60,8 +60,6 @@ class InvoiceService
                 'amount' => $price,
                 'status' => 'PENDING',
                 'due_date' => now()->addDays($this->settingsService->getInvoiceDueDays()),
-                'xendit_invoice_id' => null,
-                'payment_url' => null,
             ]);
 
             // Set station inactive by default
@@ -96,7 +94,7 @@ class InvoiceService
     /**
      * Mark invoice as paid (from callback or manual Owner approval).
      */
-    public function markAsPaid(Invoice $invoice, string $paymentMethod = 'XENDIT', ?array $rawResponse = null): void
+    public function markAsPaid(Invoice $invoice, string $paymentMethod = 'MANUAL', ?array $rawResponse = null): void
     {
         if ($invoice->status === 'PAID') {
             return;
@@ -108,7 +106,7 @@ class InvoiceService
             $invoice->payments()->create([
                 'payment_method' => $paymentMethod,
                 'paid_at' => now(),
-                'raw_xendit_response' => $rawResponse ? json_encode($rawResponse) : null,
+                'raw_response' => $rawResponse ? json_encode($rawResponse) : null,
             ]);
 
             // Update Station subscription status

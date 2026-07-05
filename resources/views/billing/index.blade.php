@@ -232,10 +232,6 @@
                                         <a href="https://wa.me/6285559038021?text={{ $waMessage }}" target="_blank" class="inline-flex items-center gap-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] transition-all shadow-md shadow-emerald-600/10">
                                             <i class="fa-brands fa-whatsapp text-xs"></i> Hubungi Owner (WA)
                                         </a>
-                                        <!-- Developer Sandbox Simulation Shortcut -->
-                                        <a href="{{ route('billing.mock_payment', $invoice->invoice_number) }}" class="inline-flex items-center gap-1 px-3 py-1 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-400 rounded-lg font-bold text-[10px] transition-all">
-                                            <i class="fa-solid fa-flask"></i> Simulasi Lunas (Sandbox)
-                                        </a>
                                     @else
                                         <span class="text-xs text-slate-500"><i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i> Selesai</span>
                                     @endif

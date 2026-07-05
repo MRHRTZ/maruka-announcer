@@ -11,12 +11,12 @@ class InvoicePayment extends Model
         'invoice_id',
         'payment_method',
         'paid_at',
-        'raw_xendit_response',
+        'raw_response',
     ];
 
     protected $casts = [
         'paid_at' => 'datetime',
-        'raw_xendit_response' => 'array',
+        'raw_response' => 'array',
     ];
 
     public function invoice(): BelongsTo
