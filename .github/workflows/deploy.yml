@@ -170,6 +170,10 @@ jobs:
           port: ${{ secrets.FTP_PORT || 21 }}
           log-level: verbose
           server-dir: ${{ secrets.FTP_TARGET_DIR || '/' }}
+          # rate limiting
+          parallel: 1
+          force-pasv: true
+          state-name: .ftp-deploy-sync-state.json
           exclude: |
             **/.git*
             **/.git*/**
@@ -187,4 +191,3 @@ jobs:
             **/.dockerignore
             **/public/**
             **/.htaccess.cpanel
-            **/vendor/**
