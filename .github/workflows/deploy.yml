@@ -173,7 +173,6 @@ jobs:
           # rate limiting
           parallel: 1
           force-pasv: true
-          state-name: .ftp-deploy-sync-state.json
           exclude: |
             **/.git*
             **/.git*/**
