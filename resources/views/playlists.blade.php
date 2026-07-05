@@ -102,8 +102,8 @@
 </div>
 
 <!-- MODAL: CREATE PLAYLIST -->
-<div id="create-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
-    <div class="glass max-w-md w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn">
+<div id="create-modal" class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
+    <div class="glass max-w-md w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn my-auto">
         <h3 class="text-lg font-bold text-white mb-4" id="create-modal-title">Create New Playlist</h3>
         <input type="hidden" id="edit-playlist-id">
         
@@ -130,8 +130,8 @@
 </div>
 
 <!-- MODAL: AUTO-GENERATOR PLAYLIST -->
-<div id="generator-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm animate__animated animate__fadeIn">
-    <div class="glass max-w-xl w-full rounded-3xl p-8 shadow-2xl relative overflow-hidden animate__animated animate__zoomIn">
+<div id="generator-modal" class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/90 backdrop-blur-sm animate__animated animate__fadeIn">
+    <div class="glass max-w-xl w-full rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden animate__animated animate__zoomIn my-auto">
         <div class="absolute -right-16 -top-16 w-36 h-36 bg-purple-600/10 rounded-full blur-3xl"></div>
         
         <h3 class="text-xl font-extrabold text-white mb-1 flex items-center gap-2">

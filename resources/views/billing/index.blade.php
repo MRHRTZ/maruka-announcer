@@ -4,8 +4,8 @@
 <div class="h-full overflow-y-auto p-4 md:p-8 space-y-6">
 
     @if (session('license_redirect_required'))
-        <div id="license-redirect-modal" class="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm">
-            <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-amber-500/30">
+        <div id="license-redirect-modal" class="fixed inset-0 z-[80] flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/90 backdrop-blur-sm">
+            <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-amber-500/30 my-auto">
                 <div class="flex items-start gap-4 mb-6">
                     <div class="w-12 h-12 rounded-2xl flex items-center justify-center bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0">
                         <i class="fa-solid fa-triangle-exclamation text-lg"></i>

@@ -60,8 +60,8 @@
 <body class="h-full overflow-hidden flex flex-col antialiased">
 
     <!-- FIRST LAUNCH MODAL -->
-    <div id="first-launch-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-5 sm:p-8 bg-slate-950/95 backdrop-blur-md animate__animated animate__fadeIn">
-        <div class="glass-primary max-w-2xl w-full rounded-3xl p-8 shadow-2xl relative overflow-hidden flex flex-col items-center text-center animate__animated animate__zoomIn">
+    <div id="first-launch-modal" class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 sm:p-8 overflow-y-auto bg-slate-950/95 backdrop-blur-md animate__animated animate__fadeIn">
+        <div class="glass-primary max-w-2xl w-full rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden flex flex-col items-center text-center animate__animated animate__zoomIn my-auto">
             <div class="absolute -right-16 -top-16 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl"></div>
             <div class="absolute -left-16 -bottom-16 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl"></div>
             
@@ -370,8 +370,8 @@
     </div>
 
     <!-- GLOBAL CONFIRM MODAL -->
-    <div id="global-confirm-modal" class="fixed inset-0 z-[61] hidden flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate__animated animate__fadeIn">
-        <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn">
+    <div id="global-confirm-modal" class="fixed inset-0 z-[61] hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/85 backdrop-blur-sm animate__animated animate__fadeIn">
+        <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn my-auto">
             <div class="flex items-start gap-4 mb-6">
                 <div id="global-confirm-icon-wrap" class="w-12 h-12 rounded-2xl flex items-center justify-center bg-red-950/40 border border-red-900/50 text-red-400 shrink-0">
                     <i id="global-confirm-icon" class="fa-solid fa-triangle-exclamation text-lg"></i>
@@ -393,8 +393,8 @@
     </div>
 
     <!-- GLOBAL GEOFENCE STATUS MODAL -->
-    <div id="global-geofence-modal" class="fixed inset-0 z-[62] hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate__animated animate__fadeIn">
-        <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn border border-rose-500/30">
+    <div id="global-geofence-modal" class="fixed inset-0 z-[62] hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/85 backdrop-blur-sm animate__animated animate__fadeIn">
+        <div class="glass-primary max-w-lg w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn border border-rose-500/30 my-auto">
             <div class="flex items-start gap-4 mb-6">
                 <div class="w-12 h-12 rounded-2xl flex items-center justify-center bg-rose-950/40 border border-rose-900/50 text-rose-400 shrink-0">
                     <i class="fa-solid fa-location-crosshairs text-lg"></i>

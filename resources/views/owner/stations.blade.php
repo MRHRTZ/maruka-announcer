@@ -166,8 +166,8 @@
 </div>
 
 <!-- STATIONS MUTATION MODAL (ADD / EDIT) -->
-<div id="station-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
-    <div class="glass max-w-2xl w-full rounded-3xl p-6 md:p-8 shadow-2xl relative z-10 border border-slate-800 max-h-[90vh] overflow-y-auto custom-scroll">
+<div id="station-modal" class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
+    <div class="glass max-w-2xl w-full rounded-3xl p-6 md:p-8 shadow-2xl relative z-10 border border-slate-800 max-h-[90vh] overflow-y-auto custom-scroll my-auto">
         <div class="flex justify-between items-center mb-6">
             <h3 id="modal-title" class="text-lg font-extrabold text-white">Tambah Stasiun Baru</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>

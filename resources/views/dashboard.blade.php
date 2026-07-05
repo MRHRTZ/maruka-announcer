@@ -291,8 +291,8 @@
 
     <!-- Modal to add to Manual Playlists -->
     <div id="add-playlist-modal"
-        class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
-        <div class="glass max-w-md w-full rounded-2xl p-6 shadow-2xl animate__animated animate__zoomIn">
+        class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
+        <div class="glass max-w-md w-full rounded-2xl p-6 shadow-2xl animate__animated animate__zoomIn my-auto">
             <h3 class="text-base font-bold text-white mb-4">Add Track to Playlist</h3>
             <input type="hidden" id="modal-song-data">
 

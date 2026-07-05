@@ -63,8 +63,8 @@
 </div>
 
 <!-- MODAL: UPLOAD SOUNDBOARD FX -->
-<div id="upload-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
-    <div class="glass max-w-md w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn">
+<div id="upload-modal" class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
+    <div class="glass max-w-md w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn my-auto">
         <h3 class="text-base font-bold text-white mb-4">Upload Soundboard FX</h3>
         
         <form action="{{ route('soundboard.upload') }}" method="POST" enctype="multipart/form-data" class="space-y-4 mb-6">
@@ -106,8 +106,8 @@
 </div>
 
 <!-- MODAL: RECORD AUDIO -->
-<div id="record-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
-    <div class="glass max-w-md w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn">
+<div id="record-modal" class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/80 backdrop-blur-sm animate__animated animate__fadeIn">
+    <div class="glass max-w-md w-full rounded-3xl p-6 shadow-2xl animate__animated animate__zoomIn my-auto">
         <h3 class="text-base font-bold text-white mb-4">Record Microphone Clip</h3>
         
         <div class="space-y-4 mb-6">
