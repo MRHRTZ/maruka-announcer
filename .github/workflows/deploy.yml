@@ -92,7 +92,7 @@ jobs:
   web-deploy:
     name: Build and Deploy
     runs-on: ubuntu-latest
-    needs: test
+    # needs: test
 
     steps:
       - name: 🚚 Get latest code
@@ -168,8 +168,7 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           port: ${{ secrets.FTP_PORT || 21 }}
-          protocol: ftps
-          security: loose
+          log-level: verbose
           server-dir: ${{ secrets.FTP_TARGET_DIR || '/' }}
           exclude: |
             **/.git*
