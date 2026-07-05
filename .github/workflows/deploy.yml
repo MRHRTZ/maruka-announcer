@@ -162,28 +162,11 @@ jobs:
 
       # ----------------- FTP DEPLOY -----------------
       - name: 🚀 Deploy via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+        uses: SamKirkland/FTP-Deploy-Action@v3.1.1
         with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          port: ${{ secrets.FTP_PORT || 21 }}
+          ftp-server: ${{ secrets.FTP_SERVER }}
+          ftp-username: ${{ secrets.FTP_USERNAME }}
+          ftp-password: ${{ secrets.FTP_PASSWORD }}
+          ftp-port: ${{ secrets.FTP_PORT || 21 }}
+          local-dir: ./
           server-dir: ${{ secrets.FTP_TARGET_DIR || '/' }}
-          log-level: verbose
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            **/tests/**
-            **/.env*
-            **/phpunit.xml
-            **/docker-compose.yml
-            **/docker/**
-            **/package-lock.json
-            **/package.json
-            **/vite.config.js
-            **/README.md
-            **/.editorconfig
-            **/.dockerignore
-            **/public/**
-            **/.htaccess.cpanel
