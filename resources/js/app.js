@@ -2694,8 +2694,14 @@ function initGeofenceGraceMonitor() {
 
     let firstCheckDone = false;
     let geofenceTimeoutId = null;
+    let consecutiveFailures = 0;
 
     const checkStatus = () => {
+        // Prevent concurrent geolocation/status checks
+        if (window.__geofenceChecking) {
+            return;
+        }
+
         // Clear any pending timeout just in case
         if (geofenceTimeoutId) {
             clearTimeout(geofenceTimeoutId);
@@ -2712,8 +2718,18 @@ function initGeofenceGraceMonitor() {
                 })
                     .then((res) => {
                         window.__geofenceChecking = false;
-                        const data = res.data || {};
+                        
+                        let data = res.data || {};
+                        if (typeof data === 'string') {
+                            try {
+                                data = JSON.parse(data);
+                            } catch (e) {
+                                data = {};
+                            }
+                        }
+
                         if (data.inside) {
+                            consecutiveFailures = 0;
                             hideGeofenceModal();
                             window.__geofencePermissionWarned = false;
                             window.__geofenceOutsideWarned = false;
@@ -2777,21 +2793,34 @@ function initGeofenceGraceMonitor() {
                         }
                     });
             },
-            function () {
+            function (error) {
                 window.__geofenceChecking = false;
                 firstCheckDone = true;
-                if (!window.__geofencePermissionWarned) {
-                    const graceMinutes = Number(window.Maruka?.geofenceGraceMinutes || 60);
-                    ensureGeofenceDeadlineFromSeconds(graceMinutes * 60);
-                    showGeofenceToast(
-                        'Izin GPS Diperlukan',
-                        `Sistem membutuhkan akses lokasi untuk verifikasi geofence. Sesi berakhir otomatis dalam ${graceMinutes} menit jika tidak diverifikasi.`,
-                        'warning'
-                    );
-                    window.__geofencePermissionWarned = true;
+                consecutiveFailures++;
+                
+                // If permission is denied OR if GPS has consistently failed (e.g. disabled on device)
+                if ((error && error.code === error.PERMISSION_DENIED) || consecutiveFailures >= 3) {
+                    if (!window.__geofencePermissionWarned) {
+                        const graceMinutes = Number(window.Maruka?.geofenceGraceMinutes || 60);
+                        ensureGeofenceDeadlineFromSeconds(graceMinutes * 60);
+                        
+                        let message = `Sistem membutuhkan akses lokasi untuk verifikasi geofence. Sesi berakhir otomatis dalam ${graceMinutes} menit jika tidak diverifikasi.`;
+                        if (error && error.code !== error.PERMISSION_DENIED) {
+                            message = `Gagal mendeteksi lokasi GPS Anda (Layanan lokasi mungkin dinonaktifkan). Sesi berakhir otomatis dalam ${graceMinutes} menit jika tidak diverifikasi.`;
+                        }
+
+                        showGeofenceToast(
+                            'Izin GPS Diperlukan',
+                            message,
+                            'warning'
+                        );
+                        window.__geofencePermissionWarned = true;
+                    }
                 }
-                // GPS error/permission denied: check again in 10 seconds
-                geofenceTimeoutId = setTimeout(checkStatus, 10000);
+                
+                // Retry checking (10 seconds for permission denied, 5 seconds for temporary timeouts)
+                const retryMs = (error && error.code === error.PERMISSION_DENIED) ? 10000 : 5000;
+                geofenceTimeoutId = setTimeout(checkStatus, retryMs);
             },
             {
                 enableHighAccuracy: false,

@@ -232,6 +232,9 @@ class AuthController extends Controller
             return redirect()->route('welcome')->with('error', 'Stasiun tidak ditemukan untuk akun Anda.');
         }
 
+        // Set geofence verification to false when visiting the verify screen to prevent bypasses
+        session(['geofence_verified' => false]);
+
         $graceMinutes = (int) $station->getSetting('geofence_grace_minutes', '60');
         $graceMinutes = max(1, min(1440, $graceMinutes));
 
@@ -344,6 +347,13 @@ class AuthController extends Controller
         $elapsed = max(0, $nowTs - (int)$outsideSince);
         $remaining = max(0, $graceSeconds - $elapsed);
         $requiresLogout = $remaining <= 0;
+
+        if ($requiresLogout) {
+            session([
+                'geofence_verified' => false,
+                'geofence_outside_since' => null,
+            ]);
+        }
 
         return response()->json([
             'inside' => false,
