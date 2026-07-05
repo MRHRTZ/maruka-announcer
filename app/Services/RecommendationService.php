@@ -116,8 +116,14 @@ class RecommendationService
                     $artistName = implode(', ', $artists) ?: 'Unknown Artist';
 
                     $thumbnail = '';
-                    if (isset($item->thumbnails) && is_array($item->thumbnails) && count($item->thumbnails) > 0) {
-                        $thumbnail = end($item->thumbnails)->url ?? $item->thumbnails[0]->url ?? '';
+                    $thumbs = null;
+                    if (isset($item->thumbnails) && is_array($item->thumbnails)) {
+                        $thumbs = $item->thumbnails;
+                    } elseif (isset($item->thumbnail) && is_array($item->thumbnail)) {
+                        $thumbs = $item->thumbnail;
+                    }
+                    if ($thumbs && count($thumbs) > 0) {
+                        $thumbnail = end($thumbs)->url ?? $thumbs[0]->url ?? '';
                     }
 
                     $tracks[] = [

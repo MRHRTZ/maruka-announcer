@@ -6,6 +6,9 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Maruka Announcer - Sistem Operasi & Kontrol Audio Stasiun</title>
     
+    <!-- App Icon / Favicon -->
+    <link rel="icon" type="image/png" href="{{ asset('images/icon.png') }}">
+    
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,8 +61,8 @@
     <!-- Header Navigation -->
     <header class="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between z-10">
         <div class="flex items-center gap-3">
-            <div class="w-10 h-10 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
-                <i class="fa-solid fa-train-subway text-lg text-white"></i>
+            <div class="w-10 h-10 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20 overflow-hidden">
+                <img src="{{ asset('images/icon.png') }}" class="w-full h-full object-cover" alt="Maruka Icon">
             </div>
             <div>
                 <span class="text-lg font-bold tracking-wider bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">MARUKA</span>

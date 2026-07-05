@@ -114,7 +114,7 @@ function fadeYtPlayer(targetVolume, durationSec, onComplete) {
         currentStep++;
         const ratio = currentStep / totalSteps;
         const currentVol = Math.round(startVol + (targetVol - startVol) * ratio);
-        
+
         try {
             if (window.ytPlayer && typeof window.ytPlayer.setVolume === 'function') {
                 window.ytPlayer.setVolume(currentVol);
@@ -130,7 +130,7 @@ function fadeYtPlayer(targetVolume, durationSec, onComplete) {
                 if (window.ytPlayer && typeof window.ytPlayer.setVolume === 'function') {
                     window.ytPlayer.setVolume(targetVol);
                 }
-            } catch (e) {}
+            } catch (e) { }
             if (typeof onComplete === 'function') onComplete();
         }
     }, stepTime);
@@ -273,7 +273,7 @@ function onPlayerReady(event) {
     if (slider) {
         window.ytPlayer.setVolume(slider.value);
     }
-    
+
     // Check if we have a saved state to restore from sessionStorage
     resumePlaybackState();
 }
@@ -310,7 +310,8 @@ function savePlaybackState() {
 function updatePlayerUIWithTrack(track) {
     safeSetText('player-title', track.title);
     safeSetText('player-artist', track.artist);
-    safeSetSrc('player-thumb', track.thumbnail || '/images/default-album.png');
+    const fallbackThumb = track.thumbnail || (track.ytmusic_id ? `https://i.ytimg.com/vi/${track.ytmusic_id}/hqdefault.jpg` : '/images/default-album.png');
+    safeSetSrc('player-thumb', fallbackThumb);
     safeSetText('player-time-total', formatDuration(track.duration));
 }
 
@@ -447,13 +448,14 @@ window.playSong = function (ytmusicId, title, artist, thumbnail, durationSec, qu
     stopLocalAudio();
 
     if (window.ytPlayer && typeof window.ytPlayer.loadVideoById === 'function') {
+        const fallbackThumb = thumbnail || (ytmusicId ? `https://i.ytimg.com/vi/${ytmusicId}/hqdefault.jpg` : '/images/default-album.png');
         // Update now playing item tracking
         window.nowPlayingItem = {
             id: queueItemId,
             ytmusic_id: ytmusicId,
             title: title,
             artist: artist,
-            thumbnail: thumbnail,
+            thumbnail: fallbackThumb,
             duration: durationSec
         };
 
@@ -466,7 +468,7 @@ window.playSong = function (ytmusicId, title, artist, thumbnail, durationSec, qu
         // Update player deck UI safely
         safeSetText('player-title', title);
         safeSetText('player-artist', artist);
-        safeSetSrc('player-thumb', thumbnail || '/images/default-album.png');
+        safeSetSrc('player-thumb', fallbackThumb);
         safeSetText('player-time-total', formatDuration(durationSec));
 
         updateQueueControlButtons();
@@ -524,7 +526,7 @@ window.playWebAudio = function (filePath, type, name) {
         window.activeAudioObj.onerror = function (err) {
             console.error("Audio failed to load:", err);
             showToast('Playback Error', 'Failed to load announcement clip.', 'warning');
-            
+
             // Restore deck state
             if (window.pausedSongByAnnouncer && window.activeAudioType !== 'ANNOUNCER') {
                 if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
@@ -554,7 +556,7 @@ window.playWebAudio = function (filePath, type, name) {
                     safeSetText('player-artist', window.nowPlayingItem.artist);
                     safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
                     safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-                    
+
                     if (wasPausedByAnnouncer) {
                         safeSetText('indicator-deck-type', 'DECK PAUSED');
                         safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
@@ -619,7 +621,7 @@ window.playWebAudio = function (filePath, type, name) {
                     safeSetText('player-artist', window.nowPlayingItem.artist);
                     safeSetSrc('player-thumb', window.nowPlayingItem.thumbnail || '/images/default-album.png');
                     safeSetText('player-time-total', formatDuration(window.nowPlayingItem.duration));
-                    
+
                     if (wasPausedByAnnouncer) {
                         safeSetText('indicator-deck-type', 'DECK PAUSED');
                         safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
@@ -665,7 +667,7 @@ window.playWebAudio = function (filePath, type, name) {
     if (window.ytPlayer && typeof window.ytPlayer.getPlayerState === 'function' && window.ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
         const fadeOutDuration = (window.Maruka && typeof window.Maruka.audioFadeOutDuration === 'number') ? window.Maruka.audioFadeOutDuration : 2.0;
 
-        fadeYtPlayer(0, fadeOutDuration, function() {
+        fadeYtPlayer(0, fadeOutDuration, function () {
             window.ytPlayer.pauseVideo();
             window.pausedSongByAnnouncer = true;
 
@@ -816,12 +818,13 @@ function triggerStopOnEnd() {
                 const data = res.data;
                 if (data.next_queue && data.next_queue.length > 0) {
                     const nextItem = data.next_queue[0];
+                    const fallbackThumb = nextItem.song.thumbnail || (nextItem.song.ytmusic_id ? `https://i.ytimg.com/vi/${nextItem.song.ytmusic_id}/hqdefault.jpg` : '/images/default-album.png');
                     window.nowPlayingItem = {
                         id: nextItem.id,
                         ytmusic_id: nextItem.song.ytmusic_id,
                         title: nextItem.song.title,
                         artist: nextItem.song.artist,
-                        thumbnail: nextItem.song.thumbnail,
+                        thumbnail: fallbackThumb,
                         duration: nextItem.song.duration
                     };
                     if (window.ytPlayer && typeof window.ytPlayer.cueVideoById === 'function') {
@@ -829,7 +832,7 @@ function triggerStopOnEnd() {
                     }
                     safeSetText('player-title', nextItem.song.title);
                     safeSetText('player-artist', nextItem.song.artist);
-                    safeSetSrc('player-thumb', nextItem.song.thumbnail || '/images/default-album.png');
+                    safeSetSrc('player-thumb', fallbackThumb);
                     safeSetText('player-time-total', formatDuration(nextItem.song.duration));
                 }
             });
@@ -901,12 +904,13 @@ window.loadQueueDetails = function (forceSpinner = false) {
             // Auto-cue the first unplayed item if player deck is empty
             if (window.nowPlayingItem === null && window.activeAudioType === null && nextQueue.length > 0) {
                 const topItem = nextQueue[0];
+                const fallbackThumb = topItem.song.thumbnail || (topItem.song.ytmusic_id ? `https://i.ytimg.com/vi/${topItem.song.ytmusic_id}/hqdefault.jpg` : '/images/default-album.png');
                 window.nowPlayingItem = {
                     id: topItem.id,
                     ytmusic_id: topItem.song.ytmusic_id,
                     title: topItem.song.title,
                     artist: topItem.song.artist,
-                    thumbnail: topItem.song.thumbnail,
+                    thumbnail: fallbackThumb,
                     duration: topItem.song.duration
                 };
                 window.activeAudioType = 'SONG';
@@ -915,7 +919,7 @@ window.loadQueueDetails = function (forceSpinner = false) {
                 }
                 safeSetText('player-title', topItem.song.title);
                 safeSetText('player-artist', topItem.song.artist);
-                safeSetSrc('player-thumb', topItem.song.thumbnail || '/images/default-album.png');
+                safeSetSrc('player-thumb', fallbackThumb);
                 safeSetText('player-time-total', formatDuration(topItem.song.duration || 0));
                 safeSetText('indicator-deck-type', 'DECK LOADED');
                 safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
@@ -925,17 +929,9 @@ window.loadQueueDetails = function (forceSpinner = false) {
             // Update clear queue button disabled state
             const clearQueueBtn = document.getElementById('btn-clear-queue');
             if (clearQueueBtn) {
-                const isSafe = window.Maruka.safeMode;
-                const activePlaying = isAudioPlaying();
-                if (isSafe && activePlaying) {
-                    clearQueueBtn.disabled = true;
-                    clearQueueBtn.classList.add('opacity-40', 'cursor-not-allowed');
-                    clearQueueBtn.setAttribute('title', 'Clear queue is locked while audio is playing');
-                } else {
-                    clearQueueBtn.disabled = false;
-                    clearQueueBtn.classList.remove('opacity-40', 'cursor-not-allowed');
-                    clearQueueBtn.removeAttribute('title');
-                }
+                clearQueueBtn.disabled = false;
+                clearQueueBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+                clearQueueBtn.removeAttribute('title');
             }
 
             if (nextQueue.length === 0) {
@@ -958,10 +954,8 @@ window.loadQueueDetails = function (forceSpinner = false) {
                 const durationVal = item.song.duration || item.song.lengthSeconds || 0;
                 const durationStr = durationVal ? formatDuration(durationVal) : '—';
                 // Safe Mode controls disabled/hidden check
-                const isSafe = window.Maruka.safeMode;
-                const activePlaying = isAudioPlaying();
-                const buttonDisableAttr = (isSafe && activePlaying) ? 'disabled title="Queue actions locked while audio is playing"' : '';
-                const buttonDisableClass = (isSafe && activePlaying) ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-800 hover:text-white';
+                const buttonDisableAttr = '';
+                const buttonDisableClass = 'hover:bg-slate-800 hover:text-white';
 
                 // Recommended items are greyed out UNLESS they are currently the active playing item
                 const isNowPlaying = window.nowPlayingItem && window.nowPlayingItem.id === item.id;
@@ -985,7 +979,7 @@ window.loadQueueDetails = function (forceSpinner = false) {
                         </div>
                         <div class="flex items-center gap-1 sm:gap-2 shrink-0">
                             <span class="text-[8px] sm:text-[9px] font-bold text-slate-500 hidden sm:inline">${durationStr}</span>
-                            <button onclick="removeQueueItem(${item.id})" ${buttonDisableAttr} class="p-1 sm:p-1.5 text-slate-500 rounded-lg transition ${buttonDisableClass} focus:outline-none">
+                            <button onclick='removeQueueItem(${item.id}, ${JSON.stringify(item.song.title).replace(/'/g, "&#39;")})' ${buttonDisableAttr} class="p-1 sm:p-1.5 text-slate-500 rounded-lg transition ${buttonDisableClass} focus:outline-none">
                                 <i class="fa-solid fa-trash-can text-[10px] sm:text-xs"></i>
                             </button>
                         </div>
@@ -1131,17 +1125,26 @@ window.addManualRecommendations = function () {
         });
 };
 
-window.removeQueueItem = function (id) {
-    if (window.Maruka.safeMode && isAudioPlaying()) {
-        showToast('Safe Mode', 'Queue item deletion is locked while audio is playing.', 'warning');
-        return;
-    }
+window.removeQueueItem = function (id, song_title) {
+    const performDelete = () => {
+        axios.delete(`/api/queue/${id}`)
+            .then(() => {
+                showToast('Removed', 'Track removed from queue.', 'success');
+                loadQueueDetails();
+            });
+    };
 
-    axios.delete(`/api/queue/${id}`)
-        .then(() => {
-            showToast('Removed', 'Track removed from queue.', 'success');
-            loadQueueDetails();
+    if (window.Maruka.safeMode) {
+        window.openConfirmModal({
+            title: 'Hapus Antrean Lagu',
+            message: 'Apakah Anda yakin ingin menghapus lagu "' + song_title + '" dari antrean?',
+            confirmText: 'Hapus',
+            type: 'danger',
+            onConfirm: performDelete
         });
+    } else {
+        performDelete();
+    }
 };
 
 window.playNextSong = function () {
@@ -1829,7 +1832,7 @@ window.initPageSpecificElements = function () {
                     if (state && state.isPlaying && (Date.now() - state.timestamp <= 2 * 3600 * 1000)) {
                         playing = true;
                     }
-                } catch (e) {}
+                } catch (e) { }
             }
         }
 
@@ -1903,22 +1906,31 @@ window.initPageSpecificElements = function () {
     const clearQueueBtn = document.getElementById('btn-clear-queue');
     if (clearQueueBtn) {
         clearQueueBtn.addEventListener('click', function () {
-            if (window.Maruka.safeMode && isAudioPlaying()) {
-                showToast('Safe Mode', 'Sweeping operations queue is disabled while audio is playing.', 'warning');
-                return;
-            }
+            const performClear = () => {
+                // Also stop any currently playing music
+                stopAllPlayback();
 
-            // Also stop any currently playing music
-            stopAllPlayback();
+                axios.delete('/api/queue')
+                    .then(() => {
+                        showToast('Swept', 'Queue inventory cleared and playback stopped.', 'success');
+                        loadQueueDetails();
+                    })
+                    .catch(() => {
+                        showToast('Error', 'Failed to clear queue.', 'danger');
+                    });
+            };
 
-            axios.delete('/api/queue')
-                .then(() => {
-                    showToast('Swept', 'Queue inventory cleared and playback stopped.', 'success');
-                    loadQueueDetails();
-                })
-                .catch(() => {
-                    showToast('Error', 'Failed to clear queue.', 'danger');
+            if (window.Maruka.safeMode) {
+                window.openConfirmModal({
+                    title: 'Kosongkan Antrean',
+                    message: 'Apakah Anda yakin ingin mengosongkan seluruh antrean lagu?',
+                    confirmText: 'Kosongkan',
+                    type: 'danger',
+                    onConfirm: performClear
                 });
+            } else {
+                performClear();
+            }
         });
     }
 
@@ -2233,6 +2245,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Initialize Page-Specific elements for the first load
     window.initPageSpecificElements();
+
+    if (window.loadQueueDetails) {
+        window.loadQueueDetails();
+    }
 });
 
 window.togglePlayPause = function () {
@@ -2248,7 +2264,7 @@ window.togglePlayPause = function () {
         if (!isYtReady) {
             // Player is not ready yet, alert the user rather than skipping the song
             showToast('Player Loading', 'YouTube Player is initializing, please wait a moment...', 'warning');
-            
+
             // Try loading YouTube Player API just in case it was missed
             if (typeof window.initYoutubePlayerAPI === 'function') {
                 window.initYoutubePlayerAPI();
@@ -2277,7 +2293,7 @@ window.togglePlayPause = function () {
 
             const fadeOutDuration = (window.Maruka && typeof window.Maruka.audioFadeOutDuration === 'number') ? window.Maruka.audioFadeOutDuration : 2.0;
 
-            fadeYtPlayer(0, fadeOutDuration, function() {
+            fadeYtPlayer(0, fadeOutDuration, function () {
                 // If fade-out was cancelled by a play action during the transition
                 if (!window.ytPlayerIsFadingOut) return;
 
@@ -2304,7 +2320,7 @@ window.togglePlayPause = function () {
             window.ytPlayer.setVolume(0);
             window.ytPlayer.playVideo();
 
-            fadeYtPlayer(targetVol, fadeInDuration, function() {
+            fadeYtPlayer(targetVol, fadeInDuration, function () {
                 if (!window.ytPlayerIsFadingIn) return;
                 window.ytPlayerIsFadingIn = false;
             });
@@ -2372,10 +2388,8 @@ window.showToast = function (title, message, type = 'info') {
         icon = 'fa-circle-xmark';
         borderClass = 'border-red-500';
         textClass = 'text-red-400';
-    }
-
-    const toast = document.createElement('div');
-    toast.className = `p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex items-start justify-between gap-3 pointer-events-auto border-l-4 ${borderClass} animate__animated animate__fadeInRight`;
+    } const toast = document.createElement('div');
+    toast.className = `p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex items-start justify-between gap-3 pointer-events-auto border-l-4 ${borderClass} animate__animated animate__fadeInRight cursor-pointer`;
     toast.innerHTML = `
         <div class="flex gap-3 flex-1 min-w-0">
             <div class="${textClass} text-base mt-0.5 shrink-0"><i class="fa-solid ${icon}"></i></div>
@@ -2389,17 +2403,18 @@ window.showToast = function (title, message, type = 'info') {
         </button>
     `;
 
-    const closeBtn = toast.querySelector('.toast-close-btn');
     let autoRemoveTimeout;
-
+    let dismissed = false;
     const dismissToast = () => {
+        if (dismissed) return;
+        dismissed = true;
         if (autoRemoveTimeout) clearTimeout(autoRemoveTimeout);
         toast.classList.remove('animate__fadeInRight');
         toast.classList.add('animate__fadeOutRight');
         setTimeout(() => toast.remove(), 500);
     };
 
-    closeBtn.addEventListener('click', dismissToast);
+    toast.addEventListener('click', dismissToast);
 
     container.appendChild(toast);
 
@@ -2624,7 +2639,7 @@ function showVerifiedBadgeAnimation() {
     setTimeout(() => {
         badge.classList.remove('animate__pulse');
         badge.classList.add('animate__fadeOut');
-        
+
         setTimeout(() => {
             badge.textContent = '';
             badge.className = 'hidden items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/10 border border-rose-500/30 text-rose-300';
@@ -2675,12 +2690,12 @@ function initGeofenceGraceMonitor() {
                             hideGeofenceModal();
                             window.__geofencePermissionWarned = false;
                             window.__geofenceOutsideWarned = false;
-                            
+
                             const wasOutside = firstCheckDone && (getGeofenceDeadlineMs() !== null);
-                            
+
                             clearGeofenceDeadlineMs();
                             clearGeofenceRedirectFlag();
-                            
+
                             if (wasOutside) {
                                 showVerifiedBadgeAnimation();
                             } else {

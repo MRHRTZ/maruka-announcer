@@ -406,7 +406,7 @@
         }
 
         const toast = document.createElement('div');
-        toast.className = `p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex items-start justify-between gap-3 pointer-events-auto border-l-4 ${borderClass} animate__animated animate__fadeInRight`;
+        toast.className = `p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex items-start justify-between gap-3 pointer-events-auto border-l-4 ${borderClass} animate__animated animate__fadeInRight cursor-pointer`;
         toast.innerHTML = `
             <div class="flex gap-3 flex-1 min-w-0">
                 <div class="${textClass} text-base mt-0.5 shrink-0"><i class="fa-solid ${icon}"></i></div>
@@ -420,17 +420,18 @@
             </button>
         `;
 
-        const closeBtn = toast.querySelector('.toast-close-btn');
         let autoRemoveTimeout;
-
+        let dismissed = false;
         const dismissToast = () => {
+            if (dismissed) return;
+            dismissed = true;
             if (autoRemoveTimeout) clearTimeout(autoRemoveTimeout);
             toast.classList.remove('animate__fadeInRight');
             toast.classList.add('animate__fadeOutRight');
             setTimeout(() => toast.remove(), 500);
         };
 
-        closeBtn.addEventListener('click', dismissToast);
+        toast.addEventListener('click', dismissToast);
 
         container.appendChild(toast);
 

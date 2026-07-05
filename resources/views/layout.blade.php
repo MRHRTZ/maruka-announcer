@@ -6,6 +6,9 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $settings['station_name'] ?? 'Maruka Central Station' }} - Maruka Announcer</title>
     
+    <!-- App Icon / Favicon -->
+    <link rel="icon" type="image/png" href="{{ asset('images/icon.png') }}">
+    
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -63,8 +66,8 @@
             <div class="absolute -left-16 -bottom-16 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl"></div>
             
             <!-- Logo & Title -->
-            <div class="w-20 h-20 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 mb-6">
-                <i class="fa-solid fa-train-subway text-4xl text-white"></i>
+            <div class="w-20 h-20 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 mb-6 overflow-hidden">
+                <img src="{{ asset('images/icon.png') }}" class="w-full h-full object-cover animate-pulse" alt="Maruka Icon">
             </div>
             
             <h1 class="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">
@@ -128,8 +131,8 @@
             <div>
                 <!-- Brand Header -->
                 <div class="p-6 flex items-center gap-3 border-b border-slate-800/80">
-                    <div class="w-10 h-10 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/10">
-                        <i class="fa-solid fa-train text-lg text-white"></i>
+                    <div class="w-10 h-10 bg-gradient-to-tr from-blue-600 to-cyan-400 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/10 overflow-hidden">
+                        <img src="{{ asset('images/icon.png') }}" class="w-full h-full object-cover" alt="Maruka Icon">
                     </div>
                     <div>
                         <h2 class="font-black tracking-tight text-white leading-none">MARUKA</h2>
