@@ -2421,6 +2421,9 @@ window.showToast = function (title, message, type = 'info') {
     autoRemoveTimeout = setTimeout(dismissToast, 4000);
 };
 
+window.__geofenceLastFocusTime = Date.now();
+window.__geofenceChecking = false;
+
 function formatGeofenceRemaining(seconds) {
     const safe = Math.max(0, Number(seconds) || 0);
     const h = Math.floor(safe / 3600);
@@ -2524,6 +2527,14 @@ function ensureGeofenceDeadlineFromSeconds(remainingSeconds) {
 function scheduleGeofenceVerifyRedirect() {
     const currentPath = window.location.pathname.replace(/\/+$/, '');
     if (currentPath === '/geofence/verify') return;
+
+    // Skip redirect if we recently focused the tab/window or are actively verifying geofence status
+    if (window.__geofenceLastFocusTime && (Date.now() - window.__geofenceLastFocusTime < 10000)) {
+        return;
+    }
+    if (window.__geofenceChecking) {
+        return;
+    }
 
     const redirectFlagKey = getGeofenceStorageKey('redirected');
     if (redirectFlagKey && localStorage.getItem(redirectFlagKey) === '1') return;
@@ -2678,6 +2689,8 @@ function initGeofenceGraceMonitor() {
             geofenceTimeoutId = null;
         }
 
+        window.__geofenceChecking = true;
+
         navigator.geolocation.getCurrentPosition(
             function (position) {
                 axios.post('/geofence/status', {
@@ -2685,6 +2698,7 @@ function initGeofenceGraceMonitor() {
                     longitude: position.coords.longitude,
                 })
                     .then((res) => {
+                        window.__geofenceChecking = false;
                         const data = res.data || {};
                         if (data.inside) {
                             hideGeofenceModal();
@@ -2743,6 +2757,7 @@ function initGeofenceGraceMonitor() {
                         geofenceTimeoutId = setTimeout(checkStatus, 1000);
                     })
                     .catch((err) => {
+                        window.__geofenceChecking = false;
                         firstCheckDone = true;
                         const status = err?.response?.status;
                         const data = err?.response?.data || {};
@@ -2764,6 +2779,7 @@ function initGeofenceGraceMonitor() {
                     });
             },
             function () {
+                window.__geofenceChecking = false;
                 firstCheckDone = true;
                 if (!window.__geofencePermissionWarned) {
                     const graceMinutes = Number(window.Maruka?.geofenceGraceMinutes || 60);
@@ -2786,6 +2802,23 @@ function initGeofenceGraceMonitor() {
             }
         );
     };
+
+    window.triggerGeofenceCheck = checkStatus;
+
+    // Listen to focus/visibility changes to trigger verification before redirecting
+    const handleFocusOrVisible = () => {
+        window.__geofenceLastFocusTime = Date.now();
+        if (typeof window.triggerGeofenceCheck === 'function') {
+            window.triggerGeofenceCheck();
+        }
+    };
+
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            handleFocusOrVisible();
+        }
+    });
 
     // Trigger first check
     checkStatus();
