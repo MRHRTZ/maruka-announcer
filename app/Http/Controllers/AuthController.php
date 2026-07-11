@@ -371,6 +371,10 @@ class AuthController extends Controller
         ->scopes([
             'https://www.googleapis.com/auth/youtube.readonly' // Wajib untuk melihat/mengambil playlist YouTube
         ])
+        ->with([
+            'prompt' => 'consent select_account',
+            'access_type' => 'offline',
+        ])
         ->stateless()
         ->redirect();
     }
@@ -390,6 +394,11 @@ class AuthController extends Controller
             ]);
             $errorMessage = $e->getMessage() ?: 'Sesi OAuth kedaluwarsa atau tidak valid. Silakan coba lagi.';
             return redirect()->route('welcome')->with('error', 'Gagal masuk menggunakan Google: ' . $errorMessage);
+        }
+
+        // Verify if YouTube scope was approved
+        if (!in_array('https://www.googleapis.com/auth/youtube.readonly', $googleUser->approvedScopes ?? [])) {
+            return redirect()->route('welcome')->with('error', 'Akses YouTube wajib disetujui (dicentang) untuk menggunakan aplikasi ini. Silakan masuk kembali.');
         }
 
         return $this->processGoogleLogin(

@@ -304,7 +304,7 @@ class OwnerController extends Controller
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        $user->delete();
+        $user->forceDelete();
         $this->auditLogService->log('User Delete', "Menghapus pengguna {$user->username}.");
 
         return back()->with('success', 'Pengguna berhasil dihapus.');

@@ -130,4 +130,65 @@ class GoogleAuthAndStationVerifyTest extends TestCase
         // (may be an existing station in DB, not just the test-created one)
         $this->assertNotNull($user->station_id);
     }
+
+    /**
+     * Test that Google login fails if the user does not approve the YouTube readonly scope.
+     */
+    public function test_google_login_fails_without_youtube_scope(): void
+    {
+        $mockUser = \Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $mockUser->shouldReceive('getId')->andReturn('mock_123');
+        $mockUser->shouldReceive('getEmail')->andReturn('user@gmail.com');
+        $mockUser->shouldReceive('getName')->andReturn('Mock User');
+        $mockUser->shouldReceive('getAvatar')->andReturn('avatar.jpg');
+        $mockUser->token = 'mock_token';
+        // approvedScopes is a property on User. Let's make sure it does NOT contain youtube scope:
+        $mockUser->approvedScopes = ['email', 'profile']; 
+
+        $mockProvider = \Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+        $mockProvider->shouldReceive('stateless')->andReturnSelf();
+        $mockProvider->shouldReceive('user')->andReturn($mockUser);
+
+        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')
+            ->with('google')
+            ->andReturn($mockProvider);
+
+        // Run OAuth callback
+        Setting::setValue('google_auth_state', 'production'); // Force OAuth callback path
+        $response = $this->get('/auth/google/callback');
+
+        // It should redirect to welcome with an error message
+        $response->assertRedirect(route('welcome'));
+        $response->assertSessionHas('error', 'Akses YouTube wajib disetujui (dicentang) untuk menggunakan aplikasi ini. Silakan masuk kembali.');
+    }
+
+    /**
+     * Test that Google login succeeds if the user approves the YouTube readonly scope.
+     */
+    public function test_google_login_succeeds_with_youtube_scope(): void
+    {
+        $mockUser = \Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $mockUser->shouldReceive('getId')->andReturn('mock_123');
+        $mockUser->shouldReceive('getEmail')->andReturn('user@gmail.com');
+        $mockUser->shouldReceive('getName')->andReturn('Mock User');
+        $mockUser->shouldReceive('getAvatar')->andReturn('avatar.jpg');
+        $mockUser->token = 'mock_token';
+        // Add required youtube scope
+        $mockUser->approvedScopes = ['https://www.googleapis.com/auth/youtube.readonly', 'email', 'profile']; 
+
+        $mockProvider = \Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+        $mockProvider->shouldReceive('stateless')->andReturnSelf();
+        $mockProvider->shouldReceive('user')->andReturn($mockUser);
+
+        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')
+            ->with('google')
+            ->andReturn($mockProvider);
+
+        // Run OAuth callback
+        Setting::setValue('google_auth_state', 'production');
+        $response = $this->get('/auth/google/callback');
+
+        // First-time logins get redirected to station verification page
+        $response->assertRedirect(route('station.verify'));
+    }
 }

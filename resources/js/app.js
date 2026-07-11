@@ -443,6 +443,66 @@ function onPlayerStateChange(event) {
 }
 
 // 2. Playback Functions
+window.silentBackgroundAudio = null;
+
+function startSilentBackgroundAudio() {
+    if (!window.silentBackgroundAudio) {
+        // A base64 silent 1-second audio mp3 / wav
+        const silenceSrc = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAA==';
+        window.silentBackgroundAudio = new Audio(silenceSrc);
+        window.silentBackgroundAudio.loop = true;
+    }
+    window.silentBackgroundAudio.play().catch(err => {
+        console.warn("Silent background audio failed to play:", err);
+    });
+}
+
+function stopSilentBackgroundAudio() {
+    if (window.silentBackgroundAudio) {
+        window.silentBackgroundAudio.pause();
+    }
+}
+
+function updateMediaSession(title, artist, artworkUrl = '/images/icon.png') {
+    if ('mediaSession' in navigator) {
+        let resolvedArt = artworkUrl;
+        if (artworkUrl && !artworkUrl.startsWith('http') && !artworkUrl.startsWith('data:')) {
+            resolvedArt = window.location.origin + artworkUrl;
+        }
+
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: title || 'Maruka Broadcast',
+            artist: artist || 'Maruka Operations',
+            album: 'Maruka Announcer',
+            artwork: [
+                { src: resolvedArt, sizes: '512x512', type: 'image/png' }
+            ]
+        });
+
+        // Register Media Session event handlers
+        try {
+            navigator.mediaSession.setActionHandler('play', function() {
+                window.togglePlayPause();
+            });
+            navigator.mediaSession.setActionHandler('pause', function() {
+                window.togglePlayPause();
+            });
+            navigator.mediaSession.setActionHandler('previoustrack', function() {
+                if (typeof window.playPreviousSong === 'function') {
+                    window.playPreviousSong();
+                }
+            });
+            navigator.mediaSession.setActionHandler('nexttrack', function() {
+                if (typeof window.playNextSong === 'function') {
+                    window.playNextSong();
+                }
+            });
+        } catch (e) {
+            console.warn("MediaSession action handlers failed to bind:", e);
+        }
+    }
+}
+
 window.playSong = function (ytmusicId, title, artist, thumbnail, durationSec, queueItemId = null) {
     // Stop any active local HTML5 audio
     stopLocalAudio();
@@ -464,6 +524,13 @@ window.playSong = function (ytmusicId, title, artist, thumbnail, durationSec, qu
 
         window.ytPlayer.loadVideoById(ytmusicId);
         window.ytPlayer.playVideo();
+
+        // Enable silent background audio & media session controls
+        startSilentBackgroundAudio();
+        updateMediaSession(title, artist, fallbackThumb);
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = 'playing';
+        }
 
         // Update player deck UI safely
         safeSetText('player-title', title);
@@ -504,6 +571,13 @@ window.playWebAudio = function (filePath, type, name) {
         const playIcon = document.getElementById('player-play-icon');
         if (playIcon) {
             playIcon.className = 'fa-solid fa-pause text-lg';
+        }
+
+        // Enable silent background audio & media session controls
+        startSilentBackgroundAudio();
+        updateMediaSession(name, type, '/images/default-album.png');
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = 'playing';
         }
 
         // Update Player Deck UI safely
@@ -691,6 +765,9 @@ function stopLocalAudio() {
         loadQueueDetails();
     }
     window.activeAudioType = null;
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'none';
+    }
 }
 
 function stopAllPlayback() {
@@ -708,8 +785,13 @@ function stopAllPlayback() {
     }
     window.Maruka.isSongPlaying = false;
     stopLocalAudio();
+    stopSilentBackgroundAudio();
     window.pausedSongByAnnouncer = false;
     window.nowPlayingItem = null;
+
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'none';
+    }
 
     // Reset UI safely
     safeSetText('player-title', 'Not Playing');
@@ -2298,6 +2380,10 @@ window.togglePlayPause = function () {
             safeSetText('indicator-deck-type', 'DECK PAUSED');
             syncDeckDot('PAUSED');
 
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.playbackState = 'paused';
+            }
+
             const fadeOutDuration = (window.Maruka && typeof window.Maruka.audioFadeOutDuration === 'number') ? window.Maruka.audioFadeOutDuration : 2.0;
 
             fadeYtPlayer(0, fadeOutDuration, function () {
@@ -2320,6 +2406,10 @@ window.togglePlayPause = function () {
             safeSetText('indicator-deck-type', 'DECK PLAYING');
             syncDeckDot('PLAYING');
 
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.playbackState = 'playing';
+            }
+
             const fadeInDuration = (window.Maruka && typeof window.Maruka.audioFadeInDuration === 'number') ? window.Maruka.audioFadeInDuration : 2.0;
             const targetVol = getVolumeSliderValue();
 
@@ -2338,11 +2428,19 @@ window.togglePlayPause = function () {
             if (playIcon) playIcon.className = 'fa-solid fa-play text-lg ml-0.5';
             safeSetText('indicator-deck-type', 'DECK PAUSED');
             syncDeckDot('PAUSED');
+
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.playbackState = 'paused';
+            }
         } else {
             window.activeAudioObj.play();
             if (playIcon) playIcon.className = 'fa-solid fa-pause text-lg';
             safeSetText('indicator-deck-type', `DECK ${window.activeAudioType}`);
             syncDeckDot('PLAYING');
+
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.playbackState = 'playing';
+            }
         }
     } else {
         // If nothing is playing, try to play the first track in the queue!
@@ -2874,6 +2972,15 @@ window.addEventListener('beforeunload', function (e) {
 document.addEventListener('visibilitychange', function () {
     // Do NOT pause audio when tab goes to background
     // This keeps music playing when user switches tabs or minimizes
+    if (document.visibilityState === 'hidden') {
+        if (window.activeAudioType === 'SONG' && window.Maruka.isSongPlaying) {
+            setTimeout(function() {
+                if (window.ytPlayer && typeof window.ytPlayer.playVideo === 'function') {
+                    window.ytPlayer.playVideo();
+                }
+            }, 100);
+        }
+    }
 });
 
 // Auto-initialize YouTube Player API on app load to prevent race conditions

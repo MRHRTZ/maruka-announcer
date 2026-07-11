@@ -200,5 +200,44 @@ class SaaSTenancyTest extends TestCase
             'deleted_at' => null
         ]);
     }
+
+    /**
+     * Test that Owner can permanently delete a user from the database.
+     */
+    public function test_owner_can_permanently_delete_user(): void
+    {
+        $owner = User::create([
+            'name' => 'Platform Owner Test',
+            'username' => 'owner_test_del',
+            'email' => 'owner_del@maruka.id',
+            'password' => bcrypt('password123'),
+            'role_id' => $this->ownerRole->id,
+        ]);
+
+        $station = Station::create([
+            'name' => 'Bandung Central',
+            'code' => 'BDG_DEL',
+            'latitude' => -6.9175,
+            'longitude' => 107.6191,
+            'radius' => 500,
+            'is_active' => true,
+        ]);
+
+        $userToDelete = User::create([
+            'name' => 'User To Delete',
+            'username' => 'user_to_delete',
+            'email' => 'delete_me@maruka.id',
+            'password' => bcrypt('password123'),
+            'role_id' => $this->userRole->id,
+            'station_id' => $station->id,
+        ]);
+
+        // Attempt deletion via owner route
+        $response = $this->actingAs($owner)->delete(route('owner.users.destroy', $userToDelete));
+
+        $response->assertStatus(302);
+        // Verify user is completely removed from database (hard-deleted, not soft-deleted)
+        $this->assertDatabaseMissing('users', ['id' => $userToDelete->id]);
+    }
 }
 

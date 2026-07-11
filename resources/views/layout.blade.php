@@ -416,7 +416,7 @@
     </div>
 
     <!-- HIDDEN YOUTUBE IFRAME PLAYER FOR AUDIO API BRIDGING -->
-    <div id="yt-player-container" class="absolute -top-96 -left-96 w-10 h-10 opacity-0 pointer-events-none overflow-hidden">
+    <div id="yt-player-container" class="fixed bottom-0 right-0 w-1 h-1 pointer-events-none overflow-hidden" style="opacity: 0.001; z-index: -9999;">
         <div id="hidden-youtube-player"></div>
     </div>
 
