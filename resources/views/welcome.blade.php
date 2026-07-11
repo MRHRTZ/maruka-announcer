@@ -181,6 +181,8 @@
     <footer class="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 border-t border-slate-900 z-10">
         <div>&copy; 2026 Maruka Announcer Platform. Hak Cipta Dilindungi.</div>
         <div class="flex items-center gap-4 mt-2 md:mt-0">
+            <a href="{{ route('privacy.policy') }}" class="hover:text-slate-300 transition">Privacy Policy</a>
+            <a href="{{ route('terms.of.service') }}" class="hover:text-slate-300 transition">Terms of Service</a>
             <span>Server Time: {{ now()->format('Y-m-d H:i:s') }}</span>
         </div>
     </footer>
