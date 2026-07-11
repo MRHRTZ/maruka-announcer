@@ -2241,11 +2241,11 @@ document.addEventListener('DOMContentLoaded', function () {
     updateLockUI();
 
     // Start geofence grace monitor only for guest officers
-    initGeofenceGraceMonitor();
-
-    // Start local countdown badge for geofence expiry
-    refreshGeofenceCountdownFromStorage();
-    startGeofenceCountdownTicker();
+    if (window.Maruka && window.Maruka.role && String(window.Maruka.role).toLowerCase() === 'guest_officer') {
+        initGeofenceGraceMonitor();
+        refreshGeofenceCountdownFromStorage();
+        startGeofenceCountdownTicker();
+    }
 
     // Initialize SPA (PJAX)
     initPJAX();
@@ -2597,6 +2597,10 @@ function startGeofenceCountdownTicker() {
 }
 
 function refreshGeofenceCountdownFromStorage() {
+    if (!window.Maruka || !window.Maruka.role) return;
+    const role = String(window.Maruka.role).toLowerCase();
+    if (role !== 'guest_officer') return;
+
     const deadlineMs = getGeofenceDeadlineMs();
     if (!deadlineMs) {
         updateGeofenceCountdownBadge(0);
