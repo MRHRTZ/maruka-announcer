@@ -31,6 +31,24 @@ class GeofenceService
     }
 
     /**
+     * Search and return a station if the coordinates are within its geofence radius.
+     */
+    public function findStationByLocation(float $latitude, float $longitude): ?Station
+    {
+        $stations = Station::with('location')->get();
+        foreach ($stations as $station) {
+            $location = $station->location;
+            if (!$location || $location->latitude === null || $location->longitude === null) {
+                continue;
+            }
+            if ($this->verifyLocation($station, $latitude, $longitude)) {
+                return $station;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Calculate distance between two coordinates using Haversine formula (returns km).
      */
     private function haversineDistance(float $lat1, float $lon1, float $lat2, float $lon2): float

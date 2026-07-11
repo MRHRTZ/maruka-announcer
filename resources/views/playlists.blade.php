@@ -13,6 +13,11 @@
             Create manual playlists or automatically generate waiting music tracks using YouTube Music chain recommendations.
         </p>
         <div class="flex gap-3">
+            @if(Auth::user()->googleAccounts()->exists())
+                <button onclick="openYouTubeSyncModal()" class="bg-red-600 hover:bg-red-400 text-white px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-red-500/20">
+                    <i class="fa-brands fa-youtube text-sm"></i> Sync YouTube Playlist
+                </button>
+            @endif
             <button onclick="openCreateModal()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-blue-500/10">
                 <i class="fa-solid fa-plus"></i> Create Playlist
             </button>
@@ -205,6 +210,47 @@
             </button>
             <button id="btn-submit-generator" onclick="submitGenerator()" class="px-4 py-2 bg-purple-650 hover:bg-purple-600 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-purple-500/10 flex items-center gap-1.5">
                 <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Playlist
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: SYNC YOUTUBE PLAYLIST -->
+<div id="youtube-sync-modal" class="fixed inset-0 z-50 hidden flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-slate-950/90 backdrop-blur-sm animate__animated animate__fadeIn">
+    <div class="glass max-w-xl w-full rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden animate__animated animate__zoomIn my-auto">
+        <div class="absolute -right-16 -top-16 w-36 h-36 bg-red-600/10 rounded-full blur-3xl"></div>
+        
+        <h3 class="text-xl font-extrabold text-white mb-1 flex items-center gap-2">
+            <i class="fa-brands fa-youtube text-red-500"></i> Sync YouTube Playlist
+        </h3>
+        <p class="text-xs text-slate-400 mb-6 leading-relaxed">
+            Select a playlist from your connected Google account to import it as an automatic read-only station playlist.
+        </p>
+
+        <!-- Playlist list area -->
+        <div id="youtube-playlists-container" class="space-y-3 max-h-[300px] overflow-y-auto mb-6 pr-1">
+            <div class="text-center py-8 text-slate-500">
+                <i class="fa-solid fa-spinner animate-spin text-2xl mb-2"></i>
+                <p class="text-xs">Fetching playlists from YouTube...</p>
+            </div>
+        </div>
+
+        <!-- Sync Progress Indicator -->
+        <div id="sync-progress-area" class="space-y-2 mb-6 hidden">
+            <div class="flex justify-between text-xs font-bold">
+                <span class="text-red-400 animate-pulse flex items-center gap-1.5">
+                    <i class="fa-solid fa-spinner animate-spin"></i> Syncing Playlist...
+                </span>
+                <span class="text-slate-400" id="sync-progress-status">Importing tracks...</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden">
+                <div id="sync-progress-bar-inner" class="h-full bg-red-500 w-0 transition-all duration-300"></div>
+            </div>
+        </div>
+
+        <div class="flex justify-end gap-3">
+            <button id="btn-close-sync" onclick="closeYouTubeSyncModal()" class="px-4 py-2 bg-slate-850 hover:bg-slate-800 rounded-xl text-xs font-bold text-slate-300 transition">
+                Close
             </button>
         </div>
     </div>
@@ -431,6 +477,15 @@
                 }
 
                 for (const song of playlist.songs) {
+                    let metadata = song.metadata ?? null;
+                    if (typeof metadata === 'string' && metadata.trim() !== '') {
+                        try {
+                            metadata = JSON.parse(metadata);
+                        } catch (e) {
+                            metadata = { raw: metadata };
+                        }
+                    }
+
                     await window.axios.post('/api/queue', {
                         ytmusic_id: song.ytmusic_id,
                         title: song.title,
@@ -438,7 +493,8 @@
                         album: song.album,
                         thumbnail: song.thumbnail,
                         duration: song.duration,
-                        metadata: song.metadata
+                        metadata: metadata,
+                        is_playlist: true
                     });
                 }
 
@@ -679,6 +735,124 @@
                 genRange.value = val;
             });
         }
-    });
+    }); // end DOMContentLoaded
+
+    // YouTube Playlist Sync Functions (global scope, not inside DOMContentLoaded)
+    window.openYouTubeSyncModal = function() {
+        const container = document.getElementById('youtube-playlists-container');
+        container.innerHTML = `
+            <div class="text-center py-8 text-slate-500">
+                <i class="fa-solid fa-spinner animate-spin text-2xl mb-2 text-red-500"></i>
+                <p class="text-xs">Fetching playlists from YouTube...</p>
+            </div>
+        `;
+        document.getElementById('sync-progress-area').classList.add('hidden');
+        document.getElementById('btn-close-sync').disabled = false;
+        document.getElementById('youtube-sync-modal').classList.remove('hidden');
+
+        window.axios.get('/api/youtube/playlists')
+            .then(res => {
+                const playlists = res.data;
+                if (!playlists || playlists.length === 0) {
+                    container.innerHTML = `
+                        <div class="text-center py-8 text-slate-500">
+                            <i class="fa-solid fa-folder-open text-2xl mb-2"></i>
+                            <p class="text-xs">No YouTube playlists found in this account.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                let html = '';
+                playlists.forEach(pl => {
+                    const title = pl.snippet?.title || 'YouTube Playlist';
+                    const thumb = pl.snippet?.thumbnails?.default?.url || '/images/default-album.png';
+                    const id = pl.id;
+
+                    html += `
+                        <div class="flex items-center justify-between p-3.5 bg-slate-950 hover:bg-slate-850 border border-slate-855 rounded-2xl transition group select-none gap-3">
+                            <div class="flex items-center gap-3 overflow-hidden min-w-0 flex-1">
+                                <img src="${thumb}" class="w-10 h-10 rounded-xl object-cover bg-slate-900 border border-slate-800 shrink-0" onerror="this.src='/images/default-album.png'">
+                                <div class="overflow-hidden min-w-0 flex-1">
+                                    <h4 class="text-xs font-bold text-white leading-tight line-clamp-1 mb-0.5">${title}</h4>
+                                    <span class="text-[9px] text-slate-500 truncate block">YouTube ID: ${id}</span>
+                                </div>
+                            </div>
+                            <button onclick="triggerSyncPlaylist('${id}')" class="sync-btn-action bg-red-600/15 hover:bg-red-500 text-red-400 hover:text-white px-3.5 py-1.5 rounded-xl text-[10px] font-bold transition flex items-center gap-1 shrink-0 active:scale-[0.98]">
+                                <i class="fa-solid fa-sync"></i> Sync
+                            </button>
+                        </div>
+                    `;
+                });
+                container.innerHTML = html;
+            })
+            .catch(err => {
+                console.error(err);
+                container.innerHTML = `
+                    <div class="text-center py-8 text-slate-500">
+                        <i class="fa-solid fa-circle-exclamation text-2xl mb-2 text-red-500"></i>
+                        <p class="text-xs">Failed to load YouTube playlists.</p>
+                    </div>
+                `;
+                showToast('Error', 'Failed to fetch playlists from Google Account.', 'danger');
+            });
+    };
+
+    window.closeYouTubeSyncModal = function() {
+        document.getElementById('youtube-sync-modal').classList.add('hidden');
+    };
+
+    window.triggerSyncPlaylist = function(youtubePlaylistId) {
+        const progressArea = document.getElementById('sync-progress-area');
+        const progressBarInner = document.getElementById('sync-progress-bar-inner');
+        const progressStatus = document.getElementById('sync-progress-status');
+        const closeBtn = document.getElementById('btn-close-sync');
+
+        // Disable all sync buttons
+        document.querySelectorAll('.sync-btn-action').forEach(btn => btn.disabled = true);
+        closeBtn.disabled = true;
+
+        progressArea.classList.remove('hidden');
+        progressBarInner.style.width = '5%';
+        progressStatus.innerText = 'Connecting to YouTube API...';
+
+        let currentPercent = 5;
+        const progressInterval = setInterval(() => {
+            if (currentPercent < 90) {
+                currentPercent += Math.floor(Math.random() * 8) + 2;
+                if (currentPercent > 90) currentPercent = 90;
+                progressBarInner.style.width = `${currentPercent}%`;
+                
+                if (currentPercent > 30) {
+                    progressStatus.innerText = 'Downloading playlist video metadata...';
+                }
+                if (currentPercent > 65) {
+                    progressStatus.innerText = 'Creating local tracks and mapping station...';
+                }
+            }
+        }, 150);
+
+        window.axios.post('/api/youtube/playlists/sync', { youtube_playlist_id: youtubePlaylistId })
+            .then(res => {
+                clearInterval(progressInterval);
+                progressBarInner.style.width = '100%';
+                progressStatus.innerText = 'Sync complete!';
+                showToast('Success', 'YouTube playlist synced successfully.', 'success');
+                setTimeout(() => {
+                    closeYouTubeSyncModal();
+                    window.location.reload();
+                }, 800);
+            })
+            .catch(err => {
+                clearInterval(progressInterval);
+                console.error(err);
+                const errorMsg = err.response?.data?.error || 'Failed to sync playlist.';
+                showToast('Error', errorMsg, 'danger');
+                
+                progressArea.classList.add('hidden');
+                document.querySelectorAll('.sync-btn-action').forEach(btn => btn.disabled = false);
+                closeBtn.disabled = false;
+            });
+    };
 </script>
 @endsection

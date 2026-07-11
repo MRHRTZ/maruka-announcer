@@ -18,6 +18,18 @@ class TenantScopeMiddleware
     {
         if (Auth::check()) {
             $user = Auth::user();
+
+            // Redirect unverified accounts (except owner) to verify page
+            if (isset($user->is_verified) && !$user->is_verified && !$user->isOwner()) {
+                $isAllowedRoute = $request->is('station/verify*') || $request->is('logout') || $request->is('welcome*');
+                if (!$isAllowedRoute) {
+                    if ($request->ajax() || $request->wantsJson()) {
+                        return response()->json(['error' => 'Akses ditolak: Akun Anda belum terverifikasi stasiun.'], 403);
+                    }
+                    return redirect()->route('station.verify')->with('error', 'Silakan verifikasi stasiun tempat Anda bertugas terlebih dahulu.');
+                }
+            }
+
             $tenantManager = App::make(TenantManager::class);
 
             if ($user->isOwner()) {

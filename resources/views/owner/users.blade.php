@@ -34,7 +34,18 @@
                     @forelse ($users as $user)
                         <tr class="hover:bg-slate-900/10 text-slate-300">
                             <!-- Full name -->
-                            <td class="p-4 font-bold text-slate-200">{{ $user->name }}</td>
+                            <td class="p-4">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center overflow-hidden text-blue-400 shrink-0">
+                                        @if($user->avatar_url)
+                                            <img src="{{ $user->avatar_url }}" alt="Avatar" class="w-full h-full object-cover">
+                                        @else
+                                            <i class="fa-solid fa-user text-xs"></i>
+                                        @endif
+                                    </div>
+                                    <span class="font-bold text-slate-200">{{ $user->name }}</span>
+                                </div>
+                            </td>
                             <!-- Username & Email -->
                             <td class="p-4">
                                 <div class="font-semibold text-slate-300 font-mono">{{ $user->username }}</div>
@@ -53,8 +64,12 @@
                                 @endif
                             </td>
                             <!-- Tenant Station -->
-                            <td class="p-4 font-bold text-slate-350">
-                                {{ $user->station ? $user->station->name : 'Global Platform (BCC)' }}
+                            <td class="p-4">
+                                @if (isset($user->is_verified) && !$user->is_verified)
+                                    <span class="px-2 py-0.5 bg-rose-500/10 border border-rose-500/30 text-rose-455 rounded font-semibold text-[9px]">BELUM TERVERIFIKASI</span>
+                                @else
+                                    <span class="font-bold text-slate-350">{{ $user->station ? $user->station->name : 'Global Platform (BCC)' }}</span>
+                                @endif
                             </td>
                             <!-- Registered at -->
                             <td class="p-4 text-slate-500">
@@ -66,7 +81,8 @@
                                     'id' => $user->id,
                                     'name' => $user->name,
                                     'role_id' => $user->role_id,
-                                    'station_id' => $user->station_id
+                                    'station_id' => $user->station_id,
+                                    'is_verified' => $user->is_verified ? 1 : 0
                                     ]) }})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-bold text-[10px] transition-all">
                                     <i class="fa-solid fa-user-pen"></i> Edit
                                 </button>
@@ -149,6 +165,7 @@
                     <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Stasiun Mitra</label>
                     <select id="form-station" name="station_id" class="w-full bg-slate-950 border border-slate-850 rounded-xl py-2 px-3 text-xs outline-none text-slate-350">
                         <option value="">-- Global Platform (BCC) --</option>
+                        <option value="unverified">-- Belum Terverifikasi (Not Verified) --</option>
                         @foreach ($stations as $st)
                             <option value="{{ $st->id }}">{{ $st->name }} ({{ $st->code }})</option>
                         @endforeach
@@ -193,7 +210,12 @@
 
         document.getElementById('form-name').value = user.name;
         document.getElementById('form-role').value = user.role_id;
-        document.getElementById('form-station').value = user.station_id || '';
+        
+        if (user.is_verified === 0 || user.is_verified === false || user.is_verified === '0') {
+            document.getElementById('form-station').value = 'unverified';
+        } else {
+            document.getElementById('form-station').value = user.station_id || '';
+        }
 
         document.getElementById('form-username').required = false;
         document.getElementById('form-email').required = false;

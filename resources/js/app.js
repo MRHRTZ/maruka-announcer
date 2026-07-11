@@ -1747,6 +1747,9 @@ function navigateToPath(url, pushState = true) {
 
 function initPJAX() {
     document.addEventListener('click', function (e) {
+        // Skip PJAX if current page does not have dashboard layout main container
+        if (!document.getElementById('main-content-container')) return;
+
         const link = e.target.closest('a');
         if (!link) return;
 
@@ -1766,6 +1769,9 @@ function initPJAX() {
         if (
             path.startsWith('/logout') ||
             path.startsWith('/login') ||
+            path.startsWith('/welcome') ||
+            path.startsWith('/auth/google') ||
+            path.startsWith('/station/verify') ||
             path.startsWith('/geofence/verify') ||
             path.includes('/download/') ||
             path.includes('/export/')
@@ -1778,6 +1784,7 @@ function initPJAX() {
     });
 
     window.addEventListener('popstate', function () {
+        if (!document.getElementById('main-content-container')) return;
         navigateToPath(window.location.href, false);
     });
 }
@@ -2233,7 +2240,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Render initial lock states
     updateLockUI();
 
-    // Start geofence grace monitor for non-owner users
+    // Start geofence grace monitor only for guest officers
     initGeofenceGraceMonitor();
 
     // Start local countdown badge for geofence expiry
@@ -2563,7 +2570,7 @@ function startGeofenceCountdownTicker() {
     if (!window.Maruka || !window.Maruka.role) return;
 
     const role = String(window.Maruka.role).toLowerCase();
-    if (role === 'owner') return;
+    if (role !== 'guest_officer') return;
 
     if (!getGeofenceStorageKey()) return;
 
@@ -2675,7 +2682,7 @@ function initGeofenceGraceMonitor() {
     if (!window.Maruka || !window.Maruka.role) return;
 
     const role = String(window.Maruka.role).toLowerCase();
-    if (role === 'owner') return;
+    if (role !== 'guest_officer') return;
 
     const modal = document.getElementById('global-geofence-modal');
     const okBtn = document.getElementById('global-geofence-ok');

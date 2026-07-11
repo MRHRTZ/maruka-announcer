@@ -105,6 +105,7 @@ class OwnerController extends Controller
             'bank_2_type' => 'nullable|string|max:255',
             'bank_2_account_number' => 'nullable|string|max:255',
             'bank_2_account_holder' => 'nullable|string|max:255',
+            'google_auth_state' => 'required|string|in:development,production',
         ]);
 
         $this->settingsService->setOwnerBillingSettings($validated);
@@ -226,16 +227,30 @@ class OwnerController extends Controller
             'username' => 'required|string|max:255|unique:users,username',
             'email' => 'required|email|max:255|unique:users,email',
             'role_id' => 'required|exists:roles,id',
-            'station_id' => 'nullable|exists:stations,id',
+            'station_id' => 'nullable|string',
             'password' => 'required|string|min:6',
         ]);
+
+        $stationIdInput = $request->input('station_id');
+        $stationId = null;
+        $isVerified = true;
+
+        if ($stationIdInput === 'unverified') {
+            $stationId = null;
+            $isVerified = false;
+        } elseif ($stationIdInput) {
+            $station = Station::findOrFail($stationIdInput);
+            $stationId = $station->id;
+            $isVerified = true;
+        }
 
         User::create([
             'name' => $request->name,
             'username' => $request->username,
             'email' => $request->email,
             'role_id' => $request->role_id,
-            'station_id' => $request->station_id,
+            'station_id' => $stationId,
+            'is_verified' => $isVerified,
             'password' => Hash::make($request->password),
         ]);
 
@@ -252,13 +267,27 @@ class OwnerController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'role_id' => 'required|exists:roles,id',
-            'station_id' => 'nullable|exists:stations,id',
+            'station_id' => 'nullable|string',
         ]);
+
+        $stationIdInput = $request->input('station_id');
+        $stationId = null;
+        $isVerified = true;
+
+        if ($stationIdInput === 'unverified') {
+            $stationId = null;
+            $isVerified = false;
+        } elseif ($stationIdInput) {
+            $station = Station::findOrFail($stationIdInput);
+            $stationId = $station->id;
+            $isVerified = true;
+        }
 
         $user->update([
             'name' => $request->name,
             'role_id' => $request->role_id,
-            'station_id' => $request->station_id,
+            'station_id' => $stationId,
+            'is_verified' => $isVerified,
         ]);
 
         $this->auditLogService->log('User Update', "Memperbarui pengguna {$user->username}.");

@@ -27,7 +27,31 @@ class YouTubeService
         try {
             $token = $this->googleAuthService->getValidToken($account);
 
+            if (str_starts_with($token, 'mock_')) {
+                return [
+                    [
+                        'id' => 'PL_MOCK_PLAYLIST_1',
+                        'snippet' => [
+                            'title' => 'Mock YouTube Rock Playlist',
+                            'thumbnails' => [
+                                'default' => ['url' => 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&h=100&fit=crop'],
+                            ],
+                        ],
+                    ],
+                    [
+                        'id' => 'PL_MOCK_PLAYLIST_2',
+                        'snippet' => [
+                            'title' => 'Mock YouTube Chill Beats',
+                            'thumbnails' => [
+                                'default' => ['url' => 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=100&h=100&fit=crop'],
+                            ],
+                        ],
+                    ],
+                ];
+            }
+
             $response = Http::withToken($token)
+                ->withoutVerifying()
                 ->get('https://www.googleapis.com/youtube/v3/playlists', [
                     'mine' => 'true',
                     'part' => 'snippet',
@@ -53,47 +77,72 @@ class YouTubeService
     {
         $token = $this->googleAuthService->getValidToken($account);
 
-        // 1. Fetch Playlist Details
-        $playlistResponse = Http::withToken($token)
-            ->get('https://www.googleapis.com/youtube/v3/playlists', [
-                'id' => $youtubePlaylistId,
-                'part' => 'snippet',
-            ]);
-
-        if (!$playlistResponse->successful() || empty($playlistResponse->json()['items'])) {
-            throw new \Exception('Playlist YouTube tidak ditemukan atau tidak dapat diakses.');
-        }
-
-        $ytPlaylistData = $playlistResponse->json()['items'][0];
-        $title = $ytPlaylistData['snippet']['title'] ?? 'YouTube Playlist';
-        $thumbnailUrl = $ytPlaylistData['snippet']['thumbnails']['default']['url'] ?? null;
-
-        // 2. Fetch Playlist Items (Videos)
-        $items = [];
-        $nextPageToken = null;
-
-        do {
-            $params = [
-                'playlistId' => $youtubePlaylistId,
-                'part' => 'snippet',
-                'maxResults' => 50,
+        if (str_starts_with($token, 'mock_')) {
+            $title = $youtubePlaylistId === 'PL_MOCK_PLAYLIST_1' ? 'Mock YouTube Rock Playlist' : 'Mock YouTube Chill Beats';
+            $thumbnailUrl = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&h=100&fit=crop';
+            $items = [
+                [
+                    'snippet' => [
+                        'title' => 'Mock Rock Song 1',
+                        'videoOwnerChannelTitle' => 'Rock Band A',
+                        'thumbnails' => ['default' => ['url' => 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&h=100&fit=crop']],
+                        'resourceId' => ['videoId' => 'mock_vid_1'],
+                    ],
+                ],
+                [
+                    'snippet' => [
+                        'title' => 'Mock Rock Song 2',
+                        'videoOwnerChannelTitle' => 'Rock Band B',
+                        'thumbnails' => ['default' => ['url' => 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=100&h=100&fit=crop']],
+                        'resourceId' => ['videoId' => 'mock_vid_2'],
+                    ],
+                ],
             ];
+        } else {
+            // 1. Fetch Playlist Details
+            $playlistResponse = Http::withToken($token)
+                ->withoutVerifying()
+                ->get('https://www.googleapis.com/youtube/v3/playlists', [
+                    'id' => $youtubePlaylistId,
+                    'part' => 'snippet',
+                ]);
 
-            if ($nextPageToken) {
-                $params['pageToken'] = $nextPageToken;
+            if (!$playlistResponse->successful() || empty($playlistResponse->json()['items'])) {
+                throw new \Exception('Playlist YouTube tidak ditemukan atau tidak dapat diakses.');
             }
 
-            $itemsResponse = Http::withToken($token)
-                ->get('https://www.googleapis.com/youtube/v3/playlistItems', $params);
+            $ytPlaylistData = $playlistResponse->json()['items'][0];
+            $title = $ytPlaylistData['snippet']['title'] ?? 'YouTube Playlist';
+            $thumbnailUrl = $ytPlaylistData['snippet']['thumbnails']['default']['url'] ?? null;
 
-            if ($itemsResponse->successful()) {
-                $resData = $itemsResponse->json();
-                $items = array_merge($items, $resData['items'] ?? []);
-                $nextPageToken = $resData['nextPageToken'] ?? null;
-            } else {
-                $nextPageToken = null;
-            }
-        } while ($nextPageToken);
+            // 2. Fetch Playlist Items (Videos)
+            $items = [];
+            $nextPageToken = null;
+
+            do {
+                $params = [
+                    'playlistId' => $youtubePlaylistId,
+                    'part' => 'snippet',
+                    'maxResults' => 50,
+                ];
+
+                if ($nextPageToken) {
+                    $params['pageToken'] = $nextPageToken;
+                }
+
+                $itemsResponse = Http::withToken($token)
+                    ->withoutVerifying()
+                    ->get('https://www.googleapis.com/youtube/v3/playlistItems', $params);
+
+                if ($itemsResponse->successful()) {
+                    $resData = $itemsResponse->json();
+                    $items = array_merge($items, $resData['items'] ?? []);
+                    $nextPageToken = $resData['nextPageToken'] ?? null;
+                } else {
+                    $nextPageToken = null;
+                }
+            } while ($nextPageToken);
+        }
 
         // 3. Process Sync inside Transaction
         return DB::transaction(function () use ($account, $youtubePlaylistId, $title, $thumbnailUrl, $items, $stationId) {
@@ -146,7 +195,7 @@ class YouTubeService
                         'artist' => $videoArtist,
                         'thumbnail' => $videoThumbnail,
                         'duration' => null, // YouTube items api does not return duration directly
-                        'metadata' => json_encode(['source' => 'youtube_playlist_sync']),
+                        'metadata' => ['source' => 'youtube_playlist_sync'],
                     ]
                 );
 

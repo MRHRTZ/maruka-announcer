@@ -24,6 +24,8 @@ Route::post('/register', [AuthController::class, 'register'])->name('register');
 // Google OAuth
 Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('google_login');
 Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('google_callback');
+Route::get('/auth/google/mock', [AuthController::class, 'showMockGoogleLogin'])->name('google_login.mock');
+Route::post('/auth/google/mock', [AuthController::class, 'postMockGoogleLogin']);
 
 // Authenticated Routes
 Route::middleware(['auth'])->group(function () {
@@ -34,6 +36,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/geofence/verify', [AuthController::class, 'showGeofenceVerify'])->name('geofence.verify');
     Route::post('/geofence/verify', [AuthController::class, 'postGeofenceVerify']);
     Route::post('/geofence/status', [AuthController::class, 'geofenceStatus'])->name('geofence.status');
+
+    // Station verification for Google login users
+    Route::get('/station/verify', [AuthController::class, 'showStationVerify'])->name('station.verify');
+    Route::post('/station/verify', [AuthController::class, 'postStationVerify']);
 
     // Billing access (bypasses license suspension check in TenantScopeMiddleware)
     Route::get('/billing', [BillingController::class, 'index'])->name('billing.index');
@@ -128,6 +134,10 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/api/playlists/{id}/reorder', [PlaylistController::class, 'reorder']);
             Route::post('/api/playlists/{id}/randomize', [PlaylistController::class, 'randomize']);
             Route::post('/api/playlists/generate', [PlaylistController::class, 'generate']);
+            
+            // YouTube Playlist Sync
+            Route::get('/api/youtube/playlists', [PlaylistController::class, 'fetchYouTubePlaylists']);
+            Route::post('/api/youtube/playlists/sync', [PlaylistController::class, 'syncYouTubePlaylist']);
 
             // Soundboard modifying
             Route::post('/soundboard/upload', [SoundboardController::class, 'upload'])->name('soundboard.upload');

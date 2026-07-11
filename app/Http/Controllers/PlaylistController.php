@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\PlaylistService;
 use App\Services\PlaylistGeneratorService;
+use App\Services\YouTubeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -11,13 +12,16 @@ class PlaylistController extends Controller
 {
     protected PlaylistService $playlistService;
     protected PlaylistGeneratorService $playlistGeneratorService;
+    protected YouTubeService $youtubeService;
 
     public function __construct(
         PlaylistService $playlistService,
-        PlaylistGeneratorService $playlistGeneratorService
+        PlaylistGeneratorService $playlistGeneratorService,
+        YouTubeService $youtubeService
     ) {
         $this->playlistService = $playlistService;
         $this->playlistGeneratorService = $playlistGeneratorService;
+        $this->youtubeService = $youtubeService;
     }
 
     public function index(Request $request)
@@ -184,5 +188,52 @@ class PlaylistController extends Controller
             'message' => 'Playlist generated successfully',
             'playlist' => $playlist
         ]);
+    }
+
+    public function fetchYouTubePlaylists()
+    {
+        $user = Auth::user();
+        $googleAccount = $user->googleAccounts()->first();
+        if (!$googleAccount) {
+            return response()->json(['error' => 'Akun Google belum terhubung.'], 400);
+        }
+
+        $playlists = $this->youtubeService->fetchPlaylists($googleAccount);
+
+        return response()->json($playlists);
+    }
+
+    public function syncYouTubePlaylist(Request $request)
+    {
+        $request->validate([
+            'youtube_playlist_id' => 'required|string',
+        ]);
+
+        $user = Auth::user();
+        $googleAccount = $user->googleAccounts()->first();
+        if (!$googleAccount) {
+            return response()->json(['error' => 'Akun Google belum terhubung.'], 400);
+        }
+
+        $station = app(\App\Tenancy\TenantManager::class)->getTenant();
+        if (!$station) {
+            return response()->json(['error' => 'Stasiun tidak ditemukan atau belum dipilih.'], 400);
+        }
+
+        try {
+            $playlist = $this->youtubeService->syncPlaylist(
+                $googleAccount,
+                $request->input('youtube_playlist_id'),
+                $station->id
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Playlist YouTube berhasil disinkronisasi.',
+                'playlist' => $playlist
+            ]);
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Gagal sinkronisasi: ' . $e->getMessage()], 500);
+        }
     }
 }

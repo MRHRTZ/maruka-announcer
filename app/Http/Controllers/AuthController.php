@@ -53,8 +53,6 @@ class AuthController extends Controller
         $request->validate([
             'username' => 'required|string',
             'password' => 'required|string',
-            'latitude' => 'nullable|numeric',
-            'longitude' => 'nullable|numeric',
         ]);
 
         $user = User::where('username', $request->username)->first();
@@ -63,38 +61,18 @@ class AuthController extends Controller
             return back()->with('error', 'Kredensial login tidak cocok.');
         }
 
-        // Owners are global and do not require geofence validation
+        Auth::login($user, $request->filled('remember'));
+
         if ($user->isOwner()) {
-            Auth::login($user, $request->filled('remember'));
             $this->auditLogService->log('Login', 'Owner login berhasil.');
             return redirect()->route('owner.dashboard');
         }
 
-        // Standard user geofence check
-        if ($user->station_id) {
-            $station = Station::find($user->station_id);
-            if ($station) {
-                // Perform geofence check if latitude and longitude are supplied
-                if ($request->latitude && $request->longitude) {
-                    $isInside = $this->geofenceService->verifyLocation(
-                        $station,
-                        (float)$request->latitude,
-                        (float)$request->longitude
-                    );
+        $this->auditLogService->log('Login', 'User login berhasil.');
 
-                    if (!$isInside) {
-                        return back()->with('error', "Anda berada di luar area {$station->name}. Login diblokir oleh Geofence.");
-                    }
-                    session(['geofence_verified' => true]);
-                } else {
-                    // Coordinates not provided: block access
-                    return back()->with('error', 'Lokasi GPS Anda diperlukan untuk verifikasi wilayah stasiun.');
-                }
-            }
+        if (isset($user->is_verified) && !$user->is_verified) {
+            return redirect()->route('station.verify');
         }
-
-        Auth::login($user, $request->filled('remember'));
-        $this->auditLogService->log('Login', 'User login berhasil via Geofence.');
 
         return redirect()->route('dashboard');
     }
@@ -294,12 +272,12 @@ class AuthController extends Controller
         ]);
 
         $user = Auth::user();
-        if (!$user || $user->isOwner()) {
+        if (!$user || !$user->isGuestOfficer()) {
             return response()->json([
                 'inside' => true,
                 'requires_logout' => false,
                 'remaining_seconds' => 3600,
-                'message' => 'Owner tidak terikat geofence.',
+                'message' => 'User tidak terikat geofence.',
             ]);
         }
 
@@ -383,7 +361,18 @@ class AuthController extends Controller
      */
     public function redirectToGoogle()
     {
-        return Socialite::driver('google')->redirect();
+        $authState = \App\Models\Setting::getValue('google_auth_state', 'development');
+
+        if ($authState === 'development') {
+            return redirect()->route('google_login.mock');
+        }
+
+        return Socialite::driver('google')
+        ->scopes([
+            'https://www.googleapis.com/auth/youtube.readonly' // Wajib untuk melihat/mengambil playlist YouTube
+        ])
+        ->stateless()
+        ->redirect();
     }
 
     /**
@@ -393,51 +382,213 @@ class AuthController extends Controller
     {
         try {
             /** @var \Laravel\Socialite\Two\User $googleUser */
-            $googleUser = Socialite::driver('google')->user();
+            $googleUser = Socialite::driver('google')->stateless()->user();
         } catch (\Exception $e) {
-            return redirect()->route('welcome')->with('error', 'Gagal masuk menggunakan Google: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('Google OAuth callback failed', [
+                'exception' => get_class($e),
+                'message'   => $e->getMessage(),
+            ]);
+            $errorMessage = $e->getMessage() ?: 'Sesi OAuth kedaluwarsa atau tidak valid. Silakan coba lagi.';
+            return redirect()->route('welcome')->with('error', 'Gagal masuk menggunakan Google: ' . $errorMessage);
         }
 
+        return $this->processGoogleLogin(
+            $googleUser->getId(),
+            $googleUser->getEmail(),
+            $googleUser->getName(),
+            $googleUser->token,
+            $googleUser->refreshToken ?? null,
+            $googleUser->expiresIn ?? 3600,
+            $googleUser->getAvatar()
+        );
+    }
+
+    /**
+     * Consolidate Google login/registration logic.
+     */
+    private function processGoogleLogin(string $googleId, string $email, string $name, string $token, ?string $refreshToken = null, ?int $expiresIn = 3600, ?string $avatarUrl = null)
+    {
         // Check if Google account already registered/linked
-        $googleAccount = \App\Models\GoogleAccount::where('google_id', $googleUser->getId())->first();
+        $googleAccount = \App\Models\GoogleAccount::where('google_id', $googleId)->first();
 
         if ($googleAccount && $googleAccount->user) {
             $user = $googleAccount->user;
+
+            if ($avatarUrl && $user->avatar_url !== $avatarUrl) {
+                $user->update(['avatar_url' => $avatarUrl]);
+            }
+            if (!$user->is_verified) {
+                $user->update(['is_verified' => true]);
+            }
+            $googleAccount->update([
+                'access_token'     => $token,
+                // Hanya update jika Google mengirimkan refresh token baru, jika null pertahankan yang lama
+                'refresh_token'    => $refreshToken ?? $googleAccount->refresh_token, 
+                'token_expires_at' => now()->addSeconds($expiresIn ?? 3600),
+            ]);
+
             Auth::login($user, true);
-            session(['geofence_verified' => true]); // Google auth bypasses initial geofence checking or sets it
             $this->auditLogService->log('Login', 'User login berhasil via Google OAuth.', $user->station_id);
-            
-            return $user->isOwner() 
-                ? redirect()->route('owner.dashboard') 
-                : redirect()->route('dashboard');
+
+            if ($user->isOwner()) {
+                return redirect()->route('owner.dashboard');
+            }
+
+            return redirect()->route('dashboard');
         }
 
         // Check if there is an existing user with the same email
-        $user = User::where('email', $googleUser->getEmail())->first();
+        $user = User::where('email', $email)->first();
 
         if ($user) {
             // Link Google account
+            if ($avatarUrl && $user->avatar_url !== $avatarUrl) {
+                $user->update(['avatar_url' => $avatarUrl]);
+            }
+            if (!$user->is_verified) {
+                $user->update(['is_verified' => true]);
+            }
             \App\Models\GoogleAccount::updateOrCreate(
                 ['user_id' => $user->id],
                 [
-                    'google_id' => $googleUser->getId(),
-                    'email' => $googleUser->getEmail(),
-                    'access_token' => $googleUser->token,
-                    'refresh_token' => $googleUser->refreshToken ?? null,
-                    'token_expires_at' => now()->addSeconds($googleUser->expiresIn ?? 3600),
+                    'google_id' => $googleId,
+                    'email' => $email,
+                    'access_token' => $token,
+                    'refresh_token' => $refreshToken,
+                    'token_expires_at' => now()->addSeconds($expiresIn ?? 3600),
                 ]
             );
 
             Auth::login($user, true);
-            session(['geofence_verified' => true]);
             $this->auditLogService->log('Login', 'User login berhasil via Google OAuth (linked email).', $user->station_id);
 
-            return $user->isOwner() 
-                ? redirect()->route('owner.dashboard') 
-                : redirect()->route('dashboard');
+            if ($user->isOwner()) {
+                return redirect()->route('owner.dashboard');
+            }
+
+            return redirect()->route('dashboard');
         }
 
-        return redirect()->route('welcome')->with('error', 'Email Google Anda (' . $googleUser->getEmail() . ') tidak terdaftar di stasiun mana pun.');
+        // Create new user for first-time Google login
+        $userRole = Role::where('name', 'USER')->first();
+        $user = User::create([
+            'role_id' => $userRole->id,
+            'station_id' => null,
+            'name' => $name,
+            'username' => 'google_' . strstr($email, '@', true) . '_' . rand(100, 999),
+            'email' => $email,
+            'password' => null,
+            'is_verified' => true,
+            'avatar_url' => $avatarUrl,
+        ]);
+
+        \App\Models\GoogleAccount::create([
+            'user_id' => $user->id,
+            'google_id' => $googleId,
+            'email' => $email,
+            'access_token' => $token,
+            'refresh_token' => $refreshToken,
+            'token_expires_at' => now()->addSeconds($expiresIn ?? 3600),
+        ]);
+
+        Auth::login($user, true);
+        $this->auditLogService->log('Login', 'Registrasi pengguna baru via Google OAuth.', $user->station_id);
+
+        return redirect()->route('dashboard');
+    }
+
+    /**
+     * Show mock Google Login page.
+     */
+    public function showMockGoogleLogin()
+    {
+        return view('auth.google_mock');
+    }
+
+    /**
+     * Handle mock Google Login submission.
+     */
+    public function postMockGoogleLogin(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email|max:255',
+            'name' => 'required|string|max:255',
+            'avatar_url' => 'nullable|url|max:500',
+        ]);
+
+        $googleId = 'mock_' . md5($request->email);
+
+        return $this->processGoogleLogin(
+            $googleId,
+            $request->email,
+            $request->name,
+            'mock_access_token',
+            null,
+            3600,
+            $request->avatar_url
+        );
+    }
+
+    /**
+     * Show station verification page.
+     */
+    public function showStationVerify()
+    {
+        $user = Auth::user();
+        if ($user->is_verified) {
+            return redirect()->route('dashboard');
+        }
+
+        return view('auth.station_verify');
+    }
+
+    /**
+     * Handle station verification GPS submission.
+     */
+    public function postStationVerify(Request $request)
+    {
+        $request->validate([
+            'latitude' => 'required|numeric',
+            'longitude' => 'required|numeric',
+        ]);
+
+        $user = Auth::user();
+        if (!$user) {
+            return redirect()->route('welcome');
+        }
+
+        $station = $this->geofenceService->findStationByLocation(
+            (float) $request->latitude,
+            (float) $request->longitude
+        );
+
+        if ($station) {
+            $user->update([
+                'station_id' => $station->id,
+                'is_verified' => true,
+            ]);
+
+            $this->auditLogService->log('Station Verification', "Menghubungkan akun ke stasiun {$station->name} via GPS.", $station->id);
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => "Akun Anda berhasil diverifikasi ke stasiun {$station->name}.",
+                    'redirect' => route('dashboard')
+                ]);
+            }
+
+            return redirect()->route('dashboard')->with('success', "Akun Anda berhasil diverifikasi ke stasiun {$station->name}.");
+        }
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Koordinat Anda tidak cocok dengan radius stasiun mana pun.'
+            ], 422);
+        }
+
+        return back()->with('error', 'Koordinat Anda tidak cocok dengan radius stasiun mana pun. Silakan dekati area stasiun atau hubungi Owner untuk verifikasi manual.');
     }
 
     /**

@@ -67,9 +67,16 @@
                         <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Email Notifikasi Owner</label>
                         <input type="email" name="owner_email" value="{{ old('owner_email', $ownerEmail ?? '') }}" placeholder="owner@maruka.test" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
                     </div>
-                    <div class="md:col-span-2">
+                    <div>
                         <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Jatuh Tempo Invoice (hari)</label>
                         <input type="number" min="1" max="30" name="invoice_due_days" value="{{ old('invoice_due_days', $invoiceDueDays ?? 7) }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Google Auth State</label>
+                        <select name="google_auth_state" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                            <option value="development" {{ old('google_auth_state', $googleAuthState ?? 'development') === 'development' ? 'selected' : '' }}>Development (Mock Auth)</option>
+                            <option value="production" {{ old('google_auth_state', $googleAuthState ?? 'development') === 'production' ? 'selected' : '' }}>Production (Actual Auth)</option>
+                        </select>
                     </div>
                 </div>
 

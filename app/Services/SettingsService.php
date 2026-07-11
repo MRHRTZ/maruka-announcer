@@ -125,6 +125,7 @@ class SettingsService
             ),
             'bankAccounts' => $this->getBankAccounts(),
             'ownerEmail' => Setting::getValue('owner_email', 'owner@maruka.test'),
+            'googleAuthState' => Setting::getValue('google_auth_state', 'development'),
         ];
     }
 
@@ -151,6 +152,7 @@ class SettingsService
             'bank_2_type',
             'bank_2_account_number',
             'bank_2_account_holder',
+            'google_auth_state',
         ];
 
         foreach ($fields as $field) {

@@ -35,5 +35,13 @@ class AppServiceProvider extends ServiceProvider
         // if (config('app.env') === 'production') {
         // URL::forceScheme('https');
         // }
+
+        // Configure CA bundle for Windows/dev environments where PHP lacks a default CA store.
+        // This fixes "SSL certificate problem: unable to get local issuer certificate" on cURL.
+        $caBundle = base_path('cacert.pem');
+        if (file_exists($caBundle)) {
+            ini_set('curl.cainfo', $caBundle);
+            ini_set('openssl.cafile', $caBundle);
+        }
     }
 }

@@ -29,9 +29,13 @@
                     @foreach($users as $user)
                         <tr class="hover:bg-slate-950/30 transition">
                             <td class="py-4 font-bold text-white flex items-center gap-2">
-                                <span class="w-8 h-8 bg-slate-800 text-blue-400 border border-slate-700 rounded-full flex items-center justify-center font-bold">
-                                    {{ strtoupper(substr($user->name, 0, 1)) }}
-                                </span>
+                                <div class="w-8 h-8 bg-slate-800 text-blue-400 border border-slate-700 rounded-full flex items-center justify-center font-bold overflow-hidden shrink-0">
+                                    @if($user->avatar_url)
+                                        <img src="{{ $user->avatar_url }}" alt="Avatar" class="w-full h-full object-cover">
+                                    @else
+                                        {{ strtoupper(substr($user->name, 0, 1)) }}
+                                    @endif
+                                </div>
                                 {{ $user->name }}
                             </td>
                             <td class="py-4 font-semibold text-slate-300">{{ $user->username }}</td>

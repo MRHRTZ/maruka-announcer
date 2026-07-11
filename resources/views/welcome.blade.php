@@ -58,6 +58,37 @@
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
 
+    {{-- Flash Notifications (OAuth errors, etc.) --}}
+    @if(session('error'))
+    <div class="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] max-w-lg w-full px-4 animate__animated animate__fadeInDown" id="flash-error-banner">
+        <div class="flex items-start gap-3 p-4 bg-red-950/90 border border-red-700/60 rounded-2xl shadow-2xl backdrop-blur-sm">
+            <div class="text-red-400 text-base mt-0.5 shrink-0"><i class="fa-solid fa-circle-xmark"></i></div>
+            <div class="flex-1 min-w-0">
+                <h4 class="text-xs font-bold text-red-300">Gagal Masuk</h4>
+                <p class="text-[11px] text-red-400/80 mt-0.5 leading-relaxed">{{ session('error') }}</p>
+            </div>
+            <button onclick="document.getElementById('flash-error-banner').remove()" class="text-red-500 hover:text-red-300 p-1 transition shrink-0">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+        </div>
+    </div>
+    @endif
+
+    @if(session('success'))
+    <div class="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] max-w-lg w-full px-4 animate__animated animate__fadeInDown" id="flash-success-banner">
+        <div class="flex items-start gap-3 p-4 bg-emerald-950/90 border border-emerald-700/60 rounded-2xl shadow-2xl backdrop-blur-sm">
+            <div class="text-emerald-400 text-base mt-0.5 shrink-0"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="flex-1 min-w-0">
+                <h4 class="text-xs font-bold text-emerald-300">Berhasil</h4>
+                <p class="text-[11px] text-emerald-400/80 mt-0.5 leading-relaxed">{{ session('success') }}</p>
+            </div>
+            <button onclick="document.getElementById('flash-success-banner').remove()" class="text-emerald-500 hover:text-emerald-300 p-1 transition shrink-0">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+        </div>
+    </div>
+    @endif
+
     <!-- Header Navigation -->
     <header class="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between z-10">
         <div class="flex items-center gap-3">

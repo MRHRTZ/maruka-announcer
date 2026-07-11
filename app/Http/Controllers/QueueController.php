@@ -28,6 +28,16 @@ class QueueController extends Controller
 
     public function store(Request $request)
     {
+        $metadata = $request->input('metadata');
+        if (is_string($metadata) && trim($metadata) !== '') {
+            $decodedMetadata = json_decode($metadata, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $request->merge(['metadata' => $decodedMetadata]);
+            }
+        } elseif ($metadata === '') {
+            $request->merge(['metadata' => null]);
+        }
+
         $request->validate([
             'ytmusic_id' => 'required|string',
             'title' => 'required|string',

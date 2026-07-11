@@ -205,8 +205,12 @@
             <!-- User Footer Status -->
             <div class="h-20 px-6 border-t border-slate-850 bg-slate-950/40 flex items-center justify-between">
                 <div class="flex items-center gap-3 px-2 overflow-hidden">
-                    <div class="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center text-blue-400 border border-slate-700 shrink-0">
-                        <i class="fa-solid fa-user-circle text-2xl"></i>
+                    <div class="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center text-blue-400 border border-slate-700 shrink-0 overflow-hidden">
+                        @if(Auth::user() && Auth::user()->avatar_url)
+                            <img src="{{ Auth::user()->avatar_url }}" alt="Avatar" class="w-full h-full object-cover">
+                        @else
+                            <i class="fa-solid fa-user-circle text-2xl"></i>
+                        @endif
                     </div>
                     <div class="overflow-hidden">
                         <p class="text-xs font-bold text-white truncate leading-none mb-1">{{ Auth::user() ? Auth::user()->name : 'Guest Operator' }}</p>

@@ -53,13 +53,15 @@ class SaaSTenancyTest extends TestCase
      */
     public function test_owner_can_access_bcc_dashboard(): void
     {
-        $owner = User::create([
-            'name' => 'Platform Owner',
-            'username' => 'owner_admin',
-            'email' => 'owner@maruka.id',
-            'password' => bcrypt('password123'),
-            'role_id' => $this->ownerRole->id,
-        ]);
+        $owner = User::updateOrCreate(
+            ['email' => 'owner_test_bcc@maruka.id'],
+            [
+                'name' => 'Platform Owner Test',
+                'username' => 'owner_admin_test_' . rand(100, 999),
+                'password' => bcrypt('password123'),
+                'role_id' => $this->ownerRole->id,
+            ]
+        );
 
         $response = $this->actingAs($owner)->get('/owner');
         $response->assertStatus(200);

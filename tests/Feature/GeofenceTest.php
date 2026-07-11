@@ -23,7 +23,7 @@ class GeofenceTest extends TestCase
         parent::setUp();
 
         $this->adminRole = Role::firstOrCreate(['name' => 'ADMIN'], ['description' => 'Admin']);
-        $this->userRole = Role::firstOrCreate(['name' => 'USER'], ['description' => 'User']);
+        $this->userRole = Role::firstOrCreate(['name' => 'GUEST_OFFICER'], ['description' => 'Guest Officer']);
 
         // Create a test station with Bandung Central coordinates
         $this->station = Station::create([
