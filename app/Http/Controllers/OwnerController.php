@@ -106,6 +106,12 @@ class OwnerController extends Controller
             'bank_2_account_number' => 'nullable|string|max:255',
             'bank_2_account_holder' => 'nullable|string|max:255',
             'google_auth_state' => 'required|string|in:development,production',
+            'terms_of_service_en' => 'required|string',
+            'terms_of_service_id' => 'required|string',
+            'privacy_policy_en' => 'required|string',
+            'privacy_policy_id' => 'required|string',
+            'terms_last_updated' => 'required|date',
+            'privacy_last_updated' => 'required|date',
         ]);
 
         $this->settingsService->setOwnerBillingSettings($validated);

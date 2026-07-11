@@ -9,6 +9,7 @@ class DefaultSettingsSeeder extends Seeder
 {
     public function run(): void
     {
+        $settingsService = app(\App\Services\SettingsService::class);
         $settings = [
             [
                 'key' => 'safe_mode',
@@ -24,7 +25,37 @@ class DefaultSettingsSeeder extends Seeder
                 'key' => 'system_version',
                 'value' => '1.1.0',
                 'description' => 'Application version code.'
-            ]
+            ],
+            [
+                'key' => 'terms_of_service_en',
+                'value' => $settingsService->getDefaultTermsOfServiceEn(),
+                'description' => 'Terms of service content in English.'
+            ],
+            [
+                'key' => 'terms_of_service_id',
+                'value' => $settingsService->getDefaultTermsOfServiceId(),
+                'description' => 'Terms of service content in Indonesian.'
+            ],
+            [
+                'key' => 'privacy_policy_en',
+                'value' => $settingsService->getDefaultPrivacyPolicyEn(),
+                'description' => 'Privacy policy content in English.'
+            ],
+            [
+                'key' => 'privacy_policy_id',
+                'value' => $settingsService->getDefaultPrivacyPolicyId(),
+                'description' => 'Privacy policy content in Indonesian.'
+            ],
+            [
+                'key' => 'terms_last_updated',
+                'value' => now()->format('Y-m-d'),
+                'description' => 'Last updated date for terms of service.'
+            ],
+            [
+                'key' => 'privacy_last_updated',
+                'value' => now()->format('Y-m-d'),
+                'description' => 'Last updated date for privacy policy.'
+            ],
         ];
 
         foreach ($settings as $setting) {

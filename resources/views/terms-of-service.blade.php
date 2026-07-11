@@ -1,3 +1,10 @@
+@php
+    $settingsService = app(\App\Services\SettingsService::class);
+    $settings = $settingsService->getOwnerBillingSettings();
+    $termsEn = $settings['termsOfServiceEn'];
+    $termsId = $settings['termsOfServiceId'];
+    $termsLastUpdated = \Carbon\Carbon::parse($settings['termsLastUpdated'])->format('d M Y');
+@endphp
 <!DOCTYPE html>
 <html lang="id" class="h-full bg-slate-950 text-slate-100 dark">
 <head>
@@ -46,36 +53,7 @@
                     </div>
                     
                     <div class="space-y-4 text-xs text-slate-350 leading-relaxed">
-                        <div>
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-solid fa-user-gear text-emerald-400"></i> 1. Authorized Operational Use
-                            </h3>
-                            <p class="mb-1.5">You may use this platform only for lawful railway station announcer and background music operations, in compliance with all local laws and within your assigned operator permissions.</p>
-                            <p>You are solely responsible for all audio broadcasts, announcements, and commands sent under your operator account. Sharing account credentials outside of authorized personnel is strictly prohibited.</p>
-                        </div>
-
-                        <div class="border-t border-slate-900 pt-4">
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-brands fa-youtube text-red-500"></i> 2. YouTube API Services Compliance
-                            </h3>
-                            <p class="mb-1.5">By utilizing the YouTube Playlist Sync feature to import track listings, you explicitly agree to be bound by the <a href="https://www.youtube.com/t/terms" target="_blank" class="text-emerald-400 hover:underline">YouTube Terms of Service</a>.</p>
-                            <p>If you do not agree to the YouTube Terms of Service, you must immediately disconnect your Google Account and refrain from using the playlist sync features.</p>
-                        </div>
-
-                        <div class="border-t border-slate-900 pt-4">
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-solid fa-ban text-emerald-400"></i> 3. Ban on Geolocation Spoofing
-                            </h3>
-                            <p class="mb-1.5">For roles requiring geofence validation (e.g., Guest Officers), coordinates must be retrieved directly from the operating device's GPS hardware.</p>
-                            <p>Any attempt to mock, spoof, alter, or block coordinates, or manipulate geofence request payloads to gain unauthorized remote control of station announcers is a material security breach and will result in immediate, permanent account suspension.</p>
-                        </div>
-
-                        <div class="border-t border-slate-900 pt-4">
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-solid fa-file-invoice text-emerald-400"></i> 4. Licensing and Subscription Terminations
-                            </h3>
-                            <p>Owner and Administrator accounts are responsible for maintaining active station operational licenses. We reserve the right to suspend platform interfaces, block API access, or terminate station operations if subscription invoices remain unpaid or if security concerns arise.</p>
-                        </div>
+                        {!! $termsEn !!}
                     </div>
                 </section>
 
@@ -86,42 +64,13 @@
                     </div>
                     
                     <div class="space-y-4 text-xs text-slate-350 leading-relaxed">
-                        <div>
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-solid fa-user-gear text-cyan-400"></i> 1. Penggunaan Operasional yang Sah
-                            </h3>
-                            <p class="mb-1.5">Anda hanya dapat menggunakan platform ini untuk operasional pengumuman stasiun dan musik latar yang sah, sesuai dengan hukum setempat dan dalam lingkup izin operator yang diberikan.</p>
-                            <p>Anda bertanggung jawab penuh atas semua siaran audio, pengumuman, dan perintah yang dikirimkan di bawah akun operator Anda. Berbagi kredensial akun di luar personel yang berwenang sangat dilarang.</p>
-                        </div>
-
-                        <div class="border-t border-slate-900 pt-4">
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-brands fa-youtube text-red-500"></i> 2. Kepatuhan Layanan API YouTube
-                            </h3>
-                            <p class="mb-1.5">Dengan menggunakan fitur Sinkronisasi Daftar Putar (Playlist Sync) YouTube untuk mengimpor daftar lagu, Anda secara eksplisit setuju untuk terikat oleh <a href="https://www.youtube.com/t/terms" target="_blank" class="text-cyan-400 hover:underline">Ketentuan Layanan YouTube</a>.</p>
-                            <p>Jika Anda tidak menyetujui Ketentuan Layanan YouTube, Anda harus segera memutuskan hubungan Akun Google Anda dan tidak menggunakan fitur sinkronisasi daftar putar.</p>
-                        </div>
-
-                        <div class="border-t border-slate-900 pt-4">
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-solid fa-ban text-cyan-400"></i> 3. Larangan Manipulasi Geolokasi (GPS Spoofing)
-                            </h3>
-                            <p class="mb-1.5">Untuk peran yang memerlukan validasi geofence (misalnya, Petugas Tamu), koordinat GPS stasiun harus diambil langsung dari perangkat keras GPS fisik.</p>
-                            <p>Setiap upaya untuk memalsukan, memanipulasi, mengubah, atau memblokir koordinat lokasi stasiun, atau memanipulasi payload permintaan geofence untuk mendapatkan kendali jarak jauh atas pengeras suara stasiun dianggap sebagai pelanggaran keamanan serius dan akan berakibat pada penangguhan akun secara permanen seketika.</p>
-                        </div>
-
-                        <div class="border-t border-slate-900 pt-4">
-                            <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
-                                <i class="fa-solid fa-file-invoice text-cyan-400"></i> 4. Lisensi dan Penghentian Layanan
-                            </h3>
-                            <p>Akun Owner dan Administrator bertanggung jawab untuk menjaga lisensi operasional stasiun tetap aktif. Kami berhak menangguhkan antarmuka platform, memblokir akses API, atau menghentikan operasional stasiun jika tagihan lisensi tidak dibayar atau jika terjadi masalah keamanan.</p>
-                        </div>
+                        {!! $termsId !!}
                     </div>
                 </section>
             </div>
 
             <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center text-xs text-slate-500 border-t border-slate-900 pt-4">
-                <p>Last updated: {{ now()->format('d M Y') }}</p>
+                <p>Last updated: {{ $termsLastUpdated }}</p>
                 <a href="{{ route('welcome') }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition border border-emerald-500/10">
                     <i class="fa-solid fa-house"></i> Back to Home
                 </a>

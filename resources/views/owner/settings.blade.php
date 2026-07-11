@@ -141,6 +141,52 @@
             </div>
         </div>
 
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="glass p-6 rounded-3xl border border-slate-800 space-y-5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-100">Terms of Service / Syarat & Ketentuan</h2>
+                    <p class="text-[11px] text-slate-400 mt-1">Isi teks Syarat & Ketentuan dalam bahasa Inggris dan bahasa Indonesia (Mendukung tag HTML).</p>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Last Updated</label>
+                        <input type="date" name="terms_last_updated" value="{{ old('terms_last_updated', $termsLastUpdated ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">English Version</label>
+                        <textarea name="terms_of_service_en" rows="12" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-250 font-mono">{{ old('terms_of_service_en', $termsOfServiceEn ?? '') }}</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Indonesian Version</label>
+                        <textarea name="terms_of_service_id" rows="12" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-250 font-mono">{{ old('terms_of_service_id', $termsOfServiceId ?? '') }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass p-6 rounded-3xl border border-slate-800 space-y-5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-100">Privacy Policy / Kebijakan Privasi</h2>
+                    <p class="text-[11px] text-slate-400 mt-1">Isi teks Kebijakan Privasi dalam bahasa Inggris dan bahasa Indonesia (Mendukung tag HTML).</p>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Last Updated</label>
+                        <input type="date" name="privacy_last_updated" value="{{ old('privacy_last_updated', $privacyLastUpdated ?? '') }}" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">English Version</label>
+                        <textarea name="privacy_policy_en" rows="12" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-250 font-mono">{{ old('privacy_policy_en', $privacyPolicyEn ?? '') }}</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Indonesian Version</label>
+                        <textarea name="privacy_policy_id" rows="12" class="w-full bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-250 font-mono">{{ old('privacy_policy_id', $privacyPolicyId ?? '') }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="flex justify-end">
             <button type="submit" class="px-6 py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-blue-500/20">
                 Simpan Setting Owner
