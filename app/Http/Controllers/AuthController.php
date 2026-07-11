@@ -434,6 +434,10 @@ class AuthController extends Controller
                 return redirect()->route('owner.dashboard');
             }
 
+            if (isset($user->is_verified) && !$user->is_verified) {
+                return redirect()->route('station.verify');
+            }
+
             return redirect()->route('dashboard');
         }
 
@@ -466,6 +470,10 @@ class AuthController extends Controller
                 return redirect()->route('owner.dashboard');
             }
 
+            if (isset($user->is_verified) && !$user->is_verified) {
+                return redirect()->route('station.verify');
+            }
+
             return redirect()->route('dashboard');
         }
 
@@ -478,7 +486,7 @@ class AuthController extends Controller
             'username' => 'google_' . strstr($email, '@', true) . '_' . rand(100, 999),
             'email' => $email,
             'password' => null,
-            'is_verified' => true,
+            'is_verified' => false,
             'avatar_url' => $avatarUrl,
         ]);
 
@@ -493,6 +501,10 @@ class AuthController extends Controller
 
         Auth::login($user, true);
         $this->auditLogService->log('Login', 'Registrasi pengguna baru via Google OAuth.', $user->station_id);
+
+        if (isset($user->is_verified) && !$user->is_verified) {
+            return redirect()->route('station.verify');
+        }
 
         return redirect()->route('dashboard');
     }

@@ -69,9 +69,10 @@ class NotificationQueueTest extends TestCase
         // Set owner email setting
         Setting::setValue('owner_email', 'owner@maruka.test');
 
+        $suffix = uniqid();
         $station = Station::create([
             'name' => 'Test Station B',
-            'code' => 'TSB',
+            'code' => 'TSB_' . $suffix,
             'latitude' => 0.0,
             'longitude' => 0.0,
             'radius' => 100,
