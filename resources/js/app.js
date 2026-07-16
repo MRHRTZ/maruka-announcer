@@ -254,18 +254,37 @@ window.onPlayerError = function (event) {
     // Notify user
     showToast('Playback Error', 'Current video is unavailable, skipping.', 'warning');
 
-    // If this item exists in queue, attempt to remove it so it won't block playback.
-    if (now && now.id) {
-        // Best-effort delete; ignore failure
-        axios.delete(`/api/queue/${now.id}`).catch(() => { });
-    }
-
-    // Refresh UI and play next
-    if (window.loadQueueDetails) window.loadQueueDetails();
-    // Slight delay to allow queue refresh
-    setTimeout(() => {
+    if (now && now.ytmusic_id) {
+        // Send request to mark the song as unavailable
+        axios.post(`/api/songs/${now.ytmusic_id}/unavailable`, {
+            title: now.title,
+            artist: now.artist
+        })
+        .then(() => {
+            // Remove from the local window.fullQueue cache so it is immediately gone
+            if (window.fullQueue) {
+                window.fullQueue = window.fullQueue.filter(item => item.song.ytmusic_id !== now.ytmusic_id);
+            }
+            // Refresh UI and play next
+            if (window.loadQueueDetails) window.loadQueueDetails(false);
+            try { window.playNextSong(); } catch (e) { console.error(e); }
+        })
+        .catch(err => {
+            console.error("Failed to mark song as unavailable on server:", err);
+            // Fallback: delete only this queue item and advance
+            if (now.id) {
+                axios.delete(`/api/queue/${now.id}`).catch(() => {});
+            }
+            if (window.fullQueue) {
+                window.fullQueue = window.fullQueue.filter(item => item.id !== now.id);
+            }
+            if (window.loadQueueDetails) window.loadQueueDetails(false);
+            try { window.playNextSong(); } catch (e) { console.error(e); }
+        });
+    } else {
+        // If we don't have a current song, just advance
         try { window.playNextSong(); } catch (e) { console.error(e); }
-    }, 300);
+    }
 };
 
 function onPlayerReady(event) {
@@ -427,13 +446,26 @@ function onPlayerStateChange(event) {
         } else {
             const currentItem = window.nowPlayingItem;
             if (currentItem && currentItem.id) {
+                // Update local cache immediately
+                if (window.fullQueue) {
+                    const idx = window.fullQueue.findIndex(item => item.id === currentItem.id);
+                    if (idx !== -1) {
+                        window.fullQueue.forEach((item, i) => {
+                            item.is_played = i <= idx;
+                        });
+                    }
+                }
+                
+                // Play next song immediately using updated cache to prevent race conditions
+                playNextSong();
+
+                // Send background update
                 axios.post(`/api/queue/${currentItem.id}/played`)
                     .then(() => {
-                        loadQueueDetails();
-                        playNextSong();
+                        loadQueueDetails(false);
                     })
-                    .catch(() => {
-                        playNextSong();
+                    .catch(err => {
+                        console.error("Failed to sync played state:", err);
                     });
             } else {
                 playNextSong();
@@ -953,19 +985,95 @@ window.toggleStopOnEnd = function () {
     }
 };
 
-// 3. Queue Logic
-window.loadQueueDetails = function (forceSpinner = false) {
+// 3. Queue Drag & Drop Handlers
+window.onQueueDragStart = function (e, id) {
+    if (window.Maruka.safeMode) {
+        e.preventDefault();
+        if (window.showToast) {
+            window.showToast('Safe Mode Active', 'Disable Safe Mode in the top-right toggle switch to reorder the play queue.', 'warning');
+        }
+        return;
+    }
+    e.dataTransfer.setData('text/plain', id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.currentTarget.classList.add('opacity-20');
+};
+
+window.onQueueDragEnd = function (e) {
+    e.currentTarget.classList.remove('opacity-20');
+};
+
+window.onQueueDragOver = function (e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+};
+
+window.onQueueDragEnter = function (e) {
+    e.preventDefault();
+    const container = e.currentTarget.closest('[draggable]');
+    if (container) {
+        container.classList.add('border-blue-500/80', 'bg-slate-900/80');
+    }
+};
+
+window.onQueueDragLeave = function (e) {
+    const container = e.currentTarget.closest('[draggable]');
+    if (container) {
+        container.classList.remove('border-blue-500/80', 'bg-slate-900/80');
+    }
+};
+
+window.onQueueDrop = function (e, targetId) {
+    e.preventDefault();
+    const container = e.currentTarget.closest('[draggable]');
+    if (container) {
+        container.classList.remove('border-blue-500/80', 'bg-slate-900/80');
+    }
+
+    const sourceId = parseInt(e.dataTransfer.getData('text/plain'), 10);
+    if (isNaN(sourceId) || sourceId === targetId) {
+        return;
+    }
+
     const list = document.getElementById('queue-items-list');
     if (!list) return;
 
-    const isPlaceholder = list.querySelector('.fa-list-ol') !== null;
-    const isEmpty = list.children.length === 0 || isPlaceholder;
+    const itemElements = Array.from(list.querySelectorAll('[data-id]'));
+    const itemIds = itemElements.map(el => parseInt(el.getAttribute('data-id'), 10));
 
-    if (forceSpinner || isEmpty) {
+    const sourceIndex = itemIds.indexOf(sourceId);
+    const targetIndex = itemIds.indexOf(targetId);
+
+    if (sourceIndex !== -1 && targetIndex !== -1) {
+        itemIds.splice(sourceIndex, 1);
+        itemIds.splice(targetIndex, 0, sourceId);
+
+        window.showLoadingOverlay('Reordering play queue...');
+        axios.post('/api/queue/reorder', { item_ids: itemIds })
+            .then(() => {
+                showToast('Queue Reordered', 'Tracks rearranged successfully.', 'success');
+                loadQueueDetails(false);
+            })
+            .catch(err => {
+                showToast('Error', 'Failed to reorder queue.', 'danger');
+                loadQueueDetails(false);
+            })
+            .finally(() => {
+                window.hideLoadingOverlay();
+            });
+    }
+};
+
+// 3. Queue Logic
+window.loadQueueDetails = function (forceSpinner = false) {
+    const list = document.getElementById('queue-items-list');
+    const badge = document.getElementById('queue-count-badge');
+    if (!list) return;
+
+    if (forceSpinner) {
         list.innerHTML = `
-            <div class="h-full flex flex-col items-center justify-center text-center p-8 select-none text-slate-500">
-                <i class="fa-solid fa-spinner animate-spin text-2xl mb-3 text-blue-500"></i>
-                <p class="text-xs font-semibold">Updating play queue...</p>
+            <div class="h-full flex items-center justify-center py-12">
+                <i class="fa-solid fa-circle-notch animate-spin text-3xl text-blue-500"></i>
             </div>
         `;
     }
@@ -973,95 +1081,88 @@ window.loadQueueDetails = function (forceSpinner = false) {
     axios.get('/api/queue')
         .then(res => {
             const data = res.data;
+            const items = data.full_queue || [];
+            window.fullQueue = items;
+
+            // Auto-cue the first unplayed track if nothing is currently playing
+            if (!window.nowPlayingItem && items.length > 0) {
+                const firstUnplayed = items.find(i => !i.is_played);
+                if (firstUnplayed && firstUnplayed.song) {
+                    const fallbackThumb = firstUnplayed.song.thumbnail || (firstUnplayed.song.ytmusic_id ? `https://i.ytimg.com/vi/${firstUnplayed.song.ytmusic_id}/hqdefault.jpg` : '/images/default-album.png');
+                    window.nowPlayingItem = {
+                        id: firstUnplayed.id,
+                        ytmusic_id: firstUnplayed.song.ytmusic_id,
+                        title: firstUnplayed.song.title,
+                        artist: firstUnplayed.song.artist,
+                        thumbnail: fallbackThumb,
+                        duration: firstUnplayed.song.duration
+                    };
+
+                    // Update the player deck UI to show the cued track
+                    safeSetText('player-title', firstUnplayed.song.title);
+                    safeSetText('player-artist', firstUnplayed.song.artist);
+                    safeSetSrc('player-thumb', fallbackThumb);
+                    safeSetText('player-time-total', formatDuration(firstUnplayed.song.duration));
+                    safeSetText('indicator-deck-type', 'DECK LOADED');
+                    safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
+                    syncDeckDot('LOADED');
+
+                    // Pre-cue the video in the YouTube player without playing
+                    if (window.ytPlayer && typeof window.ytPlayer.cueVideoById === 'function') {
+                        window.ytPlayer.cueVideoById(firstUnplayed.song.ytmusic_id);
+                    }
+                }
+            }
+
+            if (badge) {
+                // Count only unplayed items for the active badge
+                const activeCount = items.filter(i => !i.is_played).length;
+                badge.innerText = activeCount;
+            }
+
             if (window.Maruka && data.recommendations_count !== undefined) {
                 window.Maruka.recommendationsLimit = data.recommendations_count;
             }
-            const nextQueue = data.next_queue;
-            const nowPlaying = data.now_playing;
 
-            // Update badge count
-            const badge = document.getElementById('queue-count-badge');
-            if (badge) badge.innerText = nextQueue.length;
-
-            // Auto-cue the first unplayed item if player deck is empty
-            if (window.nowPlayingItem === null && window.activeAudioType === null && nextQueue.length > 0) {
-                const topItem = nextQueue[0];
-                const fallbackThumb = topItem.song.thumbnail || (topItem.song.ytmusic_id ? `https://i.ytimg.com/vi/${topItem.song.ytmusic_id}/hqdefault.jpg` : '/images/default-album.png');
-                window.nowPlayingItem = {
-                    id: topItem.id,
-                    ytmusic_id: topItem.song.ytmusic_id,
-                    title: topItem.song.title,
-                    artist: topItem.song.artist,
-                    thumbnail: fallbackThumb,
-                    duration: topItem.song.duration
-                };
-                window.activeAudioType = 'SONG';
-                if (window.ytPlayer && typeof window.ytPlayer.cueVideoById === 'function') {
-                    window.ytPlayer.cueVideoById(topItem.song.ytmusic_id);
-                }
-                safeSetText('player-title', topItem.song.title);
-                safeSetText('player-artist', topItem.song.artist);
-                safeSetSrc('player-thumb', fallbackThumb);
-                safeSetText('player-time-total', formatDuration(topItem.song.duration || 0));
-                safeSetText('indicator-deck-type', 'DECK LOADED');
-                safeSetClass('indicator-deck-type', 'hidden md:block text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700 tracking-wider');
-                syncDeckDot('LOADED');
-            }
-
-            // Update clear queue button disabled state
-            const clearQueueBtn = document.getElementById('btn-clear-queue');
-            if (clearQueueBtn) {
-                clearQueueBtn.disabled = false;
-                clearQueueBtn.classList.remove('opacity-40', 'cursor-not-allowed');
-                clearQueueBtn.removeAttribute('title');
-            }
-
-            if (nextQueue.length === 0) {
+            if (items.length === 0) {
                 list.innerHTML = `
                     <div class="h-full flex flex-col items-center justify-center text-center p-8 select-none text-slate-500">
                         <i class="fa-solid fa-list-ol text-3xl mb-3 text-slate-700"></i>
                         <p class="text-xs font-semibold">Play queue is currently empty.</p>
                     </div>
                 `;
-                updateQueueControlButtons();
                 return;
             }
 
             let html = '';
-            nextQueue.forEach((item, idx) => {
-                // Thumbnail fallback: use YouTube thumb by id if available, otherwise default image
-                const thumb = item.song.thumbnail || (item.song.ytmusic_id ? `https://i.ytimg.com/vi/${item.song.ytmusic_id}/hqdefault.jpg` : '/images/default-album.png');
+            items.forEach((item, idx) => {
+                const thumb = item.song.thumbnail || '/images/default-album.png';
+                const durationStr = formatDuration(item.song.duration);
 
-                // Duration fallback: prefer explicit duration, then lengthSeconds, else show dash
-                const durationVal = item.song.duration || item.song.lengthSeconds || 0;
-                const durationStr = durationVal ? formatDuration(durationVal) : '—';
-                // Safe Mode controls disabled/hidden check
-                const buttonDisableAttr = '';
-                const buttonDisableClass = 'hover:bg-slate-800 hover:text-white';
-
-                // Recommended items are greyed out UNLESS they are currently the active playing item
+                // Only the currently playing item is fully opaque; all other items are transparent
                 const isNowPlaying = window.nowPlayingItem && window.nowPlayingItem.id === item.id;
-                const opacityClass = ((item.is_recommended || item.is_playlist) && !isNowPlaying) ? 'opacity-40' : '';
+                const opacityClass = isNowPlaying ? '' : 'opacity-40';
                 const recBadge = item.is_recommended ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-purple-400 bg-purple-900/30 border border-purple-800/50 px-1.5 py-0.5 rounded-full ml-1">Rec</span>` : '';
                 const playlistBadge = item.is_playlist ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-blue-400 bg-blue-900/30 border border-blue-800/50 px-1.5 py-0.5 rounded-full ml-1">Playlist</span>` : '';
                 const playingBadge = isNowPlaying ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-emerald-400 bg-emerald-900/30 border border-emerald-800/50 px-1.5 py-0.5 rounded-full ml-1 animate-pulse">Now</span>` : '';
                 // Unavailable flag handling (some videos may be unplayable)
-                const isUnavailable = item.song && (item.song.unavailable || item.song.is_unavailable || item.song.unplayable);
+                const isUnavailable = item.song && (item.song.unavailable || item.song.is_unavailable || item.song.unplayable || (item.song.metadata && item.song.metadata.unavailable));
                 const unavailableBadge = isUnavailable ? `<span class="text-[8px] font-extrabold uppercase tracking-wider text-red-400 bg-red-900/30 border border-red-800/50 px-1.5 py-0.5 rounded-full ml-1">Unavailable</span>` : '';
 
                 html += `
-                    <div class="flex items-center justify-between p-2 sm:p-3 bg-slate-950 hover:bg-slate-850/60 border ${isNowPlaying ? 'border-emerald-800/60' : 'border-slate-850'} rounded-xl sm:rounded-2xl transition group select-none ${opacityClass} gap-1.5">
-                        <div onclick='playQueueItemFromClick(${item.id}, "${item.song.ytmusic_id}", ${JSON.stringify(item.song.title).replace(/'/g, "&#39;")}, ${JSON.stringify(item.song.artist).replace(/'/g, "&#39;")}, ${JSON.stringify(item.song.thumbnail || '').replace(/'/g, "&#39;")}, ${item.song.duration || 0})' class="flex items-center gap-2 sm:gap-3 overflow-hidden min-w-0 flex-1 cursor-pointer">
+                    <div data-id="${item.id}" draggable="true" ondragstart="onQueueDragStart(event, ${item.id})" ondragend="onQueueDragEnd(event)" ondragover="onQueueDragOver(event)" ondragenter="onQueueDragEnter(event)" ondragleave="onQueueDragLeave(event)" ondrop="onQueueDrop(event, ${item.id})" class="flex items-center justify-between p-2 sm:p-3 bg-slate-950 hover:bg-slate-850/60 border ${isNowPlaying ? 'border-emerald-800/60' : 'border-slate-850'} rounded-xl sm:rounded-2xl transition group select-none ${opacityClass} gap-1.5">
+                        <div class="flex items-center gap-2 sm:gap-3 overflow-hidden min-w-0 flex-1">
+                            <i class="fa-solid fa-grip-vertical text-slate-650 cursor-grab shrink-0 mr-1 opacity-40 sm:opacity-0 group-hover:opacity-100 transition duration-150"></i>
                             <span class="text-[10px] sm:text-xs font-bold text-slate-500 w-3 sm:w-4 text-right shrink-0">${idx + 1}</span>
                             <img src="${thumb}" class="w-7 h-7 sm:w-8 sm:h-8 rounded-md sm:rounded-lg object-cover bg-slate-900 border border-slate-800 shrink-0" onerror="this.src='/images/default-album.png'">
-                            <div class="overflow-hidden min-w-0 flex-1">
+                            <div onclick='playQueueItemFromClick(${item.id}, "${item.song.ytmusic_id}", ${JSON.stringify(item.song.title).replace(/'/g, "&#39;")}, ${JSON.stringify(item.song.artist).replace(/'/g, "&#39;")}, ${JSON.stringify(item.song.thumbnail || '').replace(/'/g, "&#39;")}, ${item.song.duration || 0})' class="overflow-hidden min-w-0 flex-1 cursor-pointer">
                                 <h4 class="text-[10px] sm:text-[11px] font-bold text-white leading-tight mb-0.5 flex items-center gap-1 ${isNowPlaying ? '' : 'line-clamp-1'}">${isNowPlaying ? '<span class="queue-now-playing-title">' + item.song.title + '</span>' : item.song.title}${playingBadge}${unavailableBadge}${recBadge}${playlistBadge}</h4>
                                 <span class="text-[8px] sm:text-[9px] text-slate-400 line-clamp-1">${item.song.artist}</span>
                             </div>
                         </div>
                         <div class="flex items-center gap-1 sm:gap-2 shrink-0">
                             <span class="text-[8px] sm:text-[9px] font-bold text-slate-500 hidden sm:inline">${durationStr}</span>
-                            <button onclick='removeQueueItem(${item.id}, ${JSON.stringify(item.song.title).replace(/'/g, "&#39;")})' ${buttonDisableAttr} class="p-1 sm:p-1.5 text-slate-500 rounded-lg transition ${buttonDisableClass} focus:outline-none">
+                            <button onclick='removeQueueItem(${item.id}, ${JSON.stringify(item.song.title).replace(/'/g, "&#39;")})' class="p-1 sm:p-1.5 text-slate-500 rounded-lg transition hover:bg-slate-850 hover:text-white focus:outline-none">
                                 <i class="fa-solid fa-trash-can text-[10px] sm:text-xs"></i>
                             </button>
                         </div>
@@ -1074,6 +1175,23 @@ window.loadQueueDetails = function (forceSpinner = false) {
 };
 
 window.playQueueItem = function (itemId, ytmusicId, title, artist, thumbnail, duration) {
+    if (window.fullQueue) {
+        const idx = window.fullQueue.findIndex(item => item.id === itemId);
+        if (idx !== -1) {
+            window.fullQueue.forEach((item, i) => {
+                item.is_played = i <= idx;
+            });
+        }
+    }
+    axios.post(`/api/queue/${itemId}/played`)
+        .then(() => {
+            if (window.loadQueueDetails) {
+                window.loadQueueDetails(false);
+            }
+        })
+        .catch(err => {
+            console.error("Failed to sync playback state to server:", err);
+        });
     playSong(ytmusicId, title, artist, thumbnail, duration, itemId);
 };
 
@@ -1115,16 +1233,28 @@ window.loadPlaylistToQueue = function (playlistId) {
             }
 
             for (const song of playlist.songs) {
-                await axios.post('/api/queue', {
-                    ytmusic_id: song.ytmusic_id,
-                    title: song.title,
-                    artist: song.artist,
-                    album: song.album,
-                    thumbnail: song.thumbnail,
-                    duration: song.duration,
-                    metadata: song.metadata,
-                    is_playlist: true
-                });
+                let metadata = song.metadata ?? null;
+                if (typeof metadata === 'string' && metadata.trim() !== '') {
+                    try {
+                        metadata = JSON.parse(metadata);
+                    } catch (e) {
+                        metadata = { raw: metadata };
+                    }
+                }
+                try {
+                    await axios.post('/api/queue', {
+                        ytmusic_id: song.ytmusic_id,
+                        title: song.title,
+                        artist: song.artist,
+                        album: song.album,
+                        thumbnail: song.thumbnail,
+                        duration: song.duration,
+                        metadata: metadata,
+                        is_playlist: true
+                    });
+                } catch (err) {
+                    console.warn(`Failed to add track ${song.title} to queue (it might be marked as unavailable):`, err);
+                }
             }
 
             showToast('Success', `Loaded ${playlist.songs.length} tracks into the play queue.`, 'success');
@@ -1132,7 +1262,11 @@ window.loadPlaylistToQueue = function (playlistId) {
             if (window.loadQueueDetails) {
                 window.loadQueueDetails();
             }
-            document.getElementById('tab-queue')?.click();
+            if (window.location.pathname === '/') {
+                document.getElementById('tab-queue')?.click();
+            } else {
+                navigateToPath('/?tab=queue');
+            }
         } catch (error) {
             showToast('Error', 'Failed to load tracks into queue.', 'danger');
         } finally {
@@ -1230,50 +1364,77 @@ window.removeQueueItem = function (id, song_title) {
 };
 
 window.playNextSong = function () {
-    axios.get('/api/queue')
-        .then(res => {
-            const data = res.data;
-            if (data.next_queue && data.next_queue.length > 0) {
-                const nextItem = data.next_queue[0];
-                playQueueItem(nextItem.id, nextItem.song.ytmusic_id, nextItem.song.title, nextItem.song.artist, nextItem.song.thumbnail, nextItem.song.duration);
-            } else {
+    const items = window.fullQueue || [];
+    const currentId = window.nowPlayingItem ? window.nowPlayingItem.id : null;
+
+    let nextItem = null;
+    if (currentId) {
+        const currentIndex = items.findIndex(item => item.id === currentId);
+        if (currentIndex !== -1 && currentIndex < items.length - 1) {
+            nextItem = items[currentIndex + 1];
+        }
+    } else if (items.length > 0) {
+        nextItem = items.find(item => !item.is_played) || items[0];
+    }
+
+    if (nextItem) {
+        playQueueItem(nextItem.id, nextItem.song.ytmusic_id, nextItem.song.title, nextItem.song.artist, nextItem.song.thumbnail, nextItem.song.duration);
+    } else {
+        // Fallback: load queue details from server
+        axios.get('/api/queue')
+            .then(res => {
+                const data = res.data;
+                const freshItems = data.full_queue || [];
+                window.fullQueue = freshItems;
+                
+                let fallbackNext = null;
+                if (currentId) {
+                    const currentIndex = freshItems.findIndex(item => item.id === currentId);
+                    if (currentIndex !== -1 && currentIndex < freshItems.length - 1) {
+                        fallbackNext = freshItems[currentIndex + 1];
+                    }
+                } else if (freshItems.length > 0) {
+                    fallbackNext = freshItems.find(item => !item.is_played) || freshItems[0];
+                }
+                
+                if (fallbackNext) {
+                    playQueueItem(fallbackNext.id, fallbackNext.song.ytmusic_id, fallbackNext.song.title, fallbackNext.song.artist, fallbackNext.song.thumbnail, fallbackNext.song.duration);
+                } else {
+                    showToast('Queue Ended', 'No more tracks in the play queue.', 'info');
+                    stopAllPlayback();
+                }
+            })
+            .catch(err => {
+                console.error("Failed to load queue for playNextSong:", err);
                 showToast('Queue Ended', 'No more tracks in the play queue.', 'info');
                 stopAllPlayback();
-            }
-        });
+            });
+    }
 };
 
 window.playPreviousSong = function () {
-    axios.get('/api/queue')
-        .then(res => {
-            const data = res.data;
-            const nowPlayingItemId = data.now_playing_item_id;
+    const items = window.fullQueue || [];
+    const currentId = window.nowPlayingItem ? window.nowPlayingItem.id : null;
 
-            if (nowPlayingItemId) {
-                // Mark the last played item as unplayed
-                axios.post(`/api/queue/${nowPlayingItemId}/unplayed`)
-                    .then(() => {
-                        loadQueueDetails();
-                        // Re-fetch queue to play the first unplayed item (which is now the previous item)
-                        axios.get('/api/queue')
-                            .then(qRes => {
-                                const qData = qRes.data;
-                                if (qData.next_queue && qData.next_queue.length > 0) {
-                                    const nextItem = qData.next_queue[0];
-                                    playQueueItem(nextItem.id, nextItem.song.ytmusic_id, nextItem.song.title, nextItem.song.artist, nextItem.song.thumbnail, nextItem.song.duration);
-                                }
-                            });
-                    });
-            } else {
-                // Restart current song from start
-                if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
-                    window.ytPlayer.seekTo(0, true);
-                } else if (window.activeAudioObj) {
-                    window.activeAudioObj.currentTime = 0;
-                }
-                showToast('Restarting Track', 'No previous track in history. Restarting current track.', 'info');
-            }
-        });
+    let prevItem = null;
+    if (currentId) {
+        const currentIndex = items.findIndex(item => item.id === currentId);
+        if (currentIndex > 0) {
+            prevItem = items[currentIndex - 1];
+        }
+    }
+
+    if (prevItem) {
+        playQueueItem(prevItem.id, prevItem.song.ytmusic_id, prevItem.song.title, prevItem.song.artist, prevItem.song.thumbnail, prevItem.song.duration);
+    } else {
+        // Restart current song from start
+        if (window.activeAudioType === 'SONG' && window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
+            window.ytPlayer.seekTo(0, true);
+        } else if (window.activeAudioObj) {
+            window.activeAudioObj.currentTime = 0;
+        }
+        showToast('Restarting Track', 'No previous track in history. Restarting current track.', 'info');
+    }
 };
 
 // 4. Safe Mode and Smart Lock Workflows
@@ -1541,42 +1702,27 @@ window.openAddToPlaylistModal = function (song) {
 
     document.getElementById('add-playlist-modal').classList.remove('hidden');
 
-    axios.get('/playlists') // standard view route, but let's query a playlist select mapping or JSON endpoint
-        .then(res => {
-            // Because /playlists is HTML view, let's look at playlists in Maruka central,
-            // or query playlist lists from another source.
-            // Let's call a quick ajax query. Wait, we defined: GET /api/playlists/{id} or we can query our current window playlists:
-            // Since we output $playlists to the Blade, we can fetch from window database or just load directly.
-            // Wait, we can fetch all playlists for this operator using a quick json listing!
-            // Let's define it. We don't have a direct /api/playlists index JSON, but we can query /playlists index,
-            // or we can fetch playlists from a quick AJAX fetch. Oh wait, we can just fetch all playlists by parsing!
-            // Wait, let's fetch lists. If the server doesn't have it, we can hit an endpoint.
-            // Let's call the playlists JSON fetch or fall back to local HTML parsing.
-            // Let's make a quick AJAX endpoint. Actually, we mapped: GET /api/playlists/{id}. Let's fetch playlists.
-            // To make this simple and robust, we can just fetch /playlists page and parse or query a helper api we didn't write.
-            // Wait! The user can also query GET /playlists but with a JSON accept header! Let's check:
-            axios.get('/playlists', { headers: { 'Accept': 'application/json' } })
-                .then(response => {
-                    const playlists = response.data;
-                    if (!playlists || playlists.length === 0) {
-                        list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No playlists found. Create one first.</p>`;
-                        return;
-                    }
+    axios.get('/api/playlists')
+        .then(response => {
+            const playlists = response.data;
+            if (!playlists || playlists.length === 0) {
+                list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No playlists found. Create one first.</p>`;
+                return;
+            }
 
-                    let html = '';
-                    playlists.forEach(playlist => {
-                        html += `
-                            <button onclick="addTrackToPlaylist(${playlist.id})" class="w-full text-left p-3 hover:bg-slate-800 rounded-xl transition flex items-center justify-between text-xs font-bold text-slate-200">
-                                <span>${playlist.name}</span>
-                                <span class="text-[10px] text-slate-500">${playlist.songs_count || 0} Tracks</span>
-                            </button>
-                        `;
-                    });
-                    list.innerHTML = html;
-                })
-                .catch(() => {
-                    list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">Could not retrieve playlists.</p>`;
-                });
+            let html = '';
+            playlists.forEach(playlist => {
+                html += `
+                    <button onclick="addTrackToPlaylist(${playlist.id})" class="w-full text-left p-3 hover:bg-slate-800 rounded-xl transition flex items-center justify-between text-xs font-bold text-slate-200">
+                        <span>${playlist.name}</span>
+                        <span class="text-[10px] text-slate-500">${playlist.songs_count || 0} Tracks</span>
+                    </button>
+                `;
+            });
+            list.innerHTML = html;
+        })
+        .catch(() => {
+            list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">Could not retrieve playlists.</p>`;
         });
 };
 
@@ -1900,6 +2046,7 @@ window.initPageSpecificElements = function () {
                 }
             }
         });
+        sessionStorage.setItem('maruka_active_dashboard_tab', activeTabId);
     }
 
     if (tabSearch) tabSearch.addEventListener('click', () => setActiveTab('tab-search'));
@@ -1925,10 +2072,33 @@ window.initPageSpecificElements = function () {
             }
         }
 
-        if (playing) {
+        const urlParams = new URLSearchParams(window.location.search);
+        const tabParam = urlParams.get('tab');
+
+        if (tabParam) {
+            // Clean up the query parameter from the URL bar so refresh behaves normally
+            const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+            window.history.replaceState({ path: cleanUrl }, '', cleanUrl);
+        }
+
+        if (tabParam === 'queue') {
+            setActiveTab('tab-queue');
+        } else if (tabParam === 'search') {
+            setActiveTab('tab-search');
+        } else if (tabParam === 'playlists') {
+            setActiveTab('tab-playlists');
+        } else if (tabParam === 'soundboard') {
+            setActiveTab('tab-soundboard');
+        } else if (playing) {
             setActiveTab('tab-queue');
         } else {
-            setActiveTab('tab-search');
+            const savedTab = sessionStorage.getItem('maruka_active_dashboard_tab');
+            const validTabs = ['tab-search', 'tab-playlists', 'tab-queue', 'tab-soundboard'];
+            if (savedTab && validTabs.includes(savedTab)) {
+                setActiveTab(savedTab);
+            } else {
+                setActiveTab('tab-search');
+            }
         }
     }
 

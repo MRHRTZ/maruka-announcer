@@ -29,11 +29,14 @@ class PlaylistController extends Controller
         $user = Auth::user();
         $playlists = $this->playlistService->getPlaylists($user);
         
-        // if ($request->wantsJson()) {
-        //     return response()->json($playlists);
-        // }
-        
         return view('playlists', compact('playlists'));
+    }
+
+    public function apiIndex()
+    {
+        $user = Auth::user();
+        $playlists = $this->playlistService->getPlaylists($user);
+        return response()->json($playlists);
     }
 
     public function show(int $id)

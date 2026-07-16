@@ -155,6 +155,7 @@ Route::middleware(['auth'])->group(function () {
         
         // Playlist retrieval
         Route::get('/playlists', [PlaylistController::class, 'index'])->name('playlists.index');
+        Route::get('/api/playlists', [PlaylistController::class, 'apiIndex']);
         Route::get('/api/playlists/{id}', [PlaylistController::class, 'show']);
 
         // User Management (Admin Only)
@@ -177,6 +178,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/api/ytmusic/search', [YTMusicController::class, 'search']);
         Route::get('/api/ytmusic/recommendations/{ytmusicId}', [YTMusicController::class, 'recommendations']);
         Route::post('/api/songs/{ytmusicId}/duration', [YTMusicController::class, 'updateDuration']);
+        Route::post('/api/songs/{ytmusicId}/unavailable', [YTMusicController::class, 'markUnavailable']);
 
         // Soundboard Configurations view and play
         Route::get('/soundboard', [SoundboardController::class, 'index'])->name('soundboard.index');

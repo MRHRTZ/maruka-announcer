@@ -38,6 +38,11 @@ class QueueService
      */
     public function addSongToQueue(User $user, array $songData): QueueItem
     {
+        $existingSong = Song::where('ytmusic_id', $songData['ytmusic_id'])->first();
+        if ($existingSong && isset($existingSong->metadata['unavailable']) && $existingSong->metadata['unavailable'] === true) {
+            abort(422, 'This track is marked as unavailable and cannot be added.');
+        }
+
         $queue = $this->getActiveQueue($user);
         
         $song = Song::updateOrCreate(
@@ -53,6 +58,15 @@ class QueueService
         );
 
         $nextPos = ($queue->queueItems()->max('position') ?? 0) + 1;
+
+        $existingItem = QueueItem::where('queue_id', $queue->id)
+            ->where('song_id', $song->id)
+            ->where('is_played', false)
+            ->first();
+
+        if ($existingItem) {
+            return $existingItem;
+        }
 
         return QueueItem::create([
             'queue_id' => $queue->id,
@@ -86,6 +100,18 @@ class QueueService
                 'is_played' => true,
                 'is_recommended' => false,
             ]);
+
+            // Also mark all previous unplayed items in the same queue as played
+            QueueItem::where('queue_id', $item->queue_id)
+                ->where('position', '<', $item->position)
+                ->where('is_played', false)
+                ->update(['is_played' => true]);
+
+            // Also mark all subsequent played items in the same queue as unplayed
+            QueueItem::where('queue_id', $item->queue_id)
+                ->where('position', '>', $item->position)
+                ->where('is_played', true)
+                ->update(['is_played' => false]);
         }
     }
 
@@ -169,9 +195,16 @@ class QueueService
                             break;
                         }
                         
-                        // Check if we already have this song in the unplayed queue to avoid duplicates
+                        // Skip if the song is marked as unavailable
+                        $isUnavailable = Song::where('ytmusic_id', $rec['ytmusic_id'])
+                            ->where('metadata->unavailable', true)
+                            ->exists();
+                        if ($isUnavailable) {
+                            continue;
+                        }
+
+                        // Check if we already have this song in the queue (played or unplayed) to avoid duplicates
                         $alreadyInQueue = QueueItem::where('queue_id', $queue->id)
-                            ->where('is_played', false)
                             ->whereHas('song', function ($query) use ($rec) {
                                 $query->where('ytmusic_id', $rec['ytmusic_id']);
                             })
@@ -242,9 +275,16 @@ class QueueService
                 break;
             }
             
-            // Check if we already have this song in the unplayed queue to avoid duplicates
+            // Skip if the song is marked as unavailable
+            $isUnavailable = Song::where('ytmusic_id', $rec['ytmusic_id'])
+                ->where('metadata->unavailable', true)
+                ->exists();
+            if ($isUnavailable) {
+                continue;
+            }
+
+            // Check if we already have this song in the queue (played or unplayed) to avoid duplicates
             $alreadyInQueue = QueueItem::where('queue_id', $queue->id)
-                ->where('is_played', false)
                 ->whereHas('song', function ($query) use ($rec) {
                     $query->where('ytmusic_id', $rec['ytmusic_id']);
                 })

@@ -56,4 +56,29 @@ class YTMusicController extends Controller
 
         return response()->json(['success' => true]);
     }
+
+    /**
+     * Mark a song as unavailable and delete any queue items referencing it.
+     */
+    public function markUnavailable(Request $request, string $ytmusicId)
+    {
+        $song = \App\Models\Song::where('ytmusic_id', $ytmusicId)->first();
+        if ($song) {
+            $metadata = $song->metadata ?: [];
+            $metadata['unavailable'] = true;
+            $song->update(['metadata' => $metadata]);
+        } else {
+            $song = \App\Models\Song::create([
+                'ytmusic_id' => $ytmusicId,
+                'title' => $request->input('title', 'Unknown Title'),
+                'artist' => $request->input('artist', 'Unknown Artist'),
+                'metadata' => ['unavailable' => true],
+            ]);
+        }
+
+        // Delete all queue items referencing this song
+        \App\Models\QueueItem::where('song_id', $song->id)->delete();
+
+        return response()->json(['success' => true]);
+    }
 }

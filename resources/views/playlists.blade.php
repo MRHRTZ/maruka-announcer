@@ -503,6 +503,13 @@
                 if (window.loadQueueDetails) {
                     window.loadQueueDetails();
                 }
+                if (window.location.pathname === '/') {
+                    document.getElementById('tab-queue')?.click();
+                } else if (typeof window.navigateToPath === 'function') {
+                    window.navigateToPath('/?tab=queue');
+                } else {
+                    window.location.href = '/?tab=queue';
+                }
             })
             .catch(err => {
                 showToast('Error', 'Failed to load tracks into queue.', 'danger');

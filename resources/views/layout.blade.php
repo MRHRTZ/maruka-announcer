@@ -300,7 +300,7 @@
 
                 <!-- Playback Controls -->
                 <div class="flex items-center justify-end md:justify-center gap-1 sm:gap-2 md:gap-4 w-[38%] sm:w-1/3 md:w-2/4 md:w-full md:justify-center">
-                    <button id="player-prev-btn" class="text-slate-455 hover:text-white transition focus:outline-none pointer-events-auto" title="Previous Track">
+                    <button id="player-prev-btn" class="w-8 h-8 sm:w-10 sm:h-10 text-slate-400 hover:text-blue-400 hover:bg-slate-800/80 hover:scale-110 active:scale-95 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none pointer-events-auto cursor-pointer" title="Previous Track">
                         <i class="fa-solid fa-backward text-xs sm:text-sm md:text-lg"></i>
                     </button>
                     <button id="player-play-btn" class="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-emerald-650 hover:bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none pointer-events-auto" title="Play/Pause">
@@ -312,7 +312,7 @@
                     <button id="player-stop-end-btn" type="button" onclick="window.toggleStopOnEnd()" class="relative z-50 w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-slate-800 text-slate-400 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 focus:outline-none opacity-40 cursor-not-allowed pointer-events-auto" title="Stop on End">
                         <i class="fa-solid fa-circle-stop text-xs sm:text-sm md:text-lg"></i>
                     </button>
-                    <button id="player-next-btn" class="text-slate-455 hover:text-white transition focus:outline-none pointer-events-auto" title="Next Track">
+                    <button id="player-next-btn" class="w-8 h-8 sm:w-10 sm:h-10 text-slate-400 hover:text-blue-400 hover:bg-slate-800/80 hover:scale-110 active:scale-95 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none pointer-events-auto cursor-pointer" title="Next Track">
                         <i class="fa-solid fa-forward text-xs sm:text-sm md:text-lg"></i>
                     </button>
                 </div>
