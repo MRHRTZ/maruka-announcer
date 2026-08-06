@@ -25,14 +25,14 @@ class RecommendationService
         try {
             $client = $this->getClient();
             $results = $client->search($query, 'songs', null, $limit);
-            
+
             $songs = [];
             if (is_array($results)) {
                 foreach ($results as $item) {
                     if (!isset($item->videoId)) {
                         continue;
                     }
-                    
+
                     $durationSec = 0;
                     if (isset($item->duration)) {
                         $durationSec = $this->parseDuration($item->duration);
@@ -84,14 +84,14 @@ class RecommendationService
         try {
             $client = $this->getClient();
             $watchPlaylist = $client->get_watch_playlist($ytmusicId, null, $limit);
-            
+
             $tracks = [];
             if (isset($watchPlaylist->tracks) && is_array($watchPlaylist->tracks)) {
                 foreach ($watchPlaylist->tracks as $item) {
                     if (!isset($item->videoId)) {
                         continue;
                     }
-                    
+
                     if ($item->videoId === $ytmusicId) {
                         continue;
                     }

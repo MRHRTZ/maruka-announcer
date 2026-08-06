@@ -44,7 +44,7 @@ class QueueService
         }
 
         $queue = $this->getActiveQueue($user);
-        
+
         $song = Song::updateOrCreate(
             ['ytmusic_id' => $songData['ytmusic_id']],
             [
@@ -151,7 +151,7 @@ class QueueService
     public function reorderQueue(User $user, array $itemIds): void
     {
         $queue = $this->getActiveQueue($user);
-        
+
         DB::transaction(function () use ($queue, $itemIds) {
             foreach ($itemIds as $index => $id) {
                 QueueItem::where('id', $id)
@@ -167,34 +167,34 @@ class QueueService
     public function checkAndAppendRecommendations(User $user): void
     {
         $queue = $this->getActiveQueue($user);
-        
+
         // Count unplayed items
         $unplayedCount = QueueItem::where('queue_id', $queue->id)
             ->where('is_played', false)
             ->count();
-            
+
         if ($unplayedCount <= 1) {
             // Find the last song in the queue to recommend based on
             $lastItem = QueueItem::where('queue_id', $queue->id)
                 ->with('song')
                 ->orderBy('position', 'desc')
                 ->first();
-                
+
             if ($lastItem && $lastItem->song && !empty($lastItem->song->ytmusic_id)) {
                 $limit = (int) \App\Models\Setting::getValue('recommendations_count', '5');
-                
+
                 // Fetch recommendations using YTMusic API
                 $recs = $this->recommendationService->getRecommendations($lastItem->song->ytmusic_id, $limit);
-                
+
                 if (!empty($recs)) {
                     $nextPos = $lastItem->position + 1;
                     $count = 0;
-                    
+
                     foreach ($recs as $rec) {
                         if ($count >= $limit) {
                             break;
                         }
-                        
+
                         // Skip if the song is marked as unavailable
                         $isUnavailable = Song::where('ytmusic_id', $rec['ytmusic_id'])
                             ->where('metadata->unavailable', true)
@@ -209,11 +209,11 @@ class QueueService
                                 $query->where('ytmusic_id', $rec['ytmusic_id']);
                             })
                             ->exists();
-                            
+
                         if ($alreadyInQueue) {
                             continue;
                         }
-                        
+
                         $song = Song::updateOrCreate(
                             ['ytmusic_id' => $rec['ytmusic_id']],
                             [
@@ -225,7 +225,7 @@ class QueueService
                                 'metadata' => $rec['metadata'] ?? null,
                             ]
                         );
-                        
+
                         QueueItem::create([
                             'queue_id' => $queue->id,
                             'song_id' => $song->id,
@@ -233,7 +233,7 @@ class QueueService
                             'is_played' => false,
                             'is_recommended' => true,
                         ]);
-                        
+
                         $count++;
                     }
                 }
@@ -247,34 +247,34 @@ class QueueService
     public function appendManualRecommendations(User $user): bool
     {
         $queue = $this->getActiveQueue($user);
-        
+
         // Find the last song in the queue to recommend based on (played or unplayed)
         $lastItem = QueueItem::where('queue_id', $queue->id)
             ->with('song')
             ->orderBy('position', 'desc')
             ->first();
-            
+
         if (!$lastItem || !$lastItem->song || empty($lastItem->song->ytmusic_id)) {
             return false;
         }
 
         $limit = (int) \App\Models\Setting::getValue('recommendations_count', '5');
-        
+
         // Fetch recommendations using YTMusic API
         $recs = $this->recommendationService->getRecommendations($lastItem->song->ytmusic_id, $limit);
-        
+
         if (empty($recs)) {
             return false;
         }
 
         $nextPos = $lastItem->position + 1;
         $count = 0;
-        
+
         foreach ($recs as $rec) {
             if ($count >= $limit) {
                 break;
             }
-            
+
             // Skip if the song is marked as unavailable
             $isUnavailable = Song::where('ytmusic_id', $rec['ytmusic_id'])
                 ->where('metadata->unavailable', true)
@@ -289,11 +289,11 @@ class QueueService
                     $query->where('ytmusic_id', $rec['ytmusic_id']);
                 })
                 ->exists();
-                
+
             if ($alreadyInQueue) {
                 continue;
             }
-            
+
             $song = Song::updateOrCreate(
                 ['ytmusic_id' => $rec['ytmusic_id']],
                 [
@@ -305,7 +305,7 @@ class QueueService
                     'metadata' => $rec['metadata'] ?? null,
                 ]
             );
-            
+
             QueueItem::create([
                 'queue_id' => $queue->id,
                 'song_id' => $song->id,
@@ -313,7 +313,7 @@ class QueueService
                 'is_played' => false,
                 'is_recommended' => true,
             ]);
-            
+
             $count++;
         }
 
