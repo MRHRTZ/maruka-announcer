@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "88e7e8e5e15b7aeb07f02c00c48ac9a9",
+    "content-hash": "f1e263bace4e14ab75490de1293bf879",
     "packages": [
         {
             "name": "brick/math",
@@ -3745,16 +3745,16 @@
         },
         {
             "name": "rmccue/requests",
-            "version": "v2.0.18",
+            "version": "v2.0.19",
             "source": {
                 "type": "git",
                 "url": "https://github.com/WordPress/Requests.git",
-                "reference": "2e5b8434e0dd54b35bcf1e9a5b52ba2ad84cf773"
+                "reference": "6593fc37a5cb5b84e69d7d809f9b65fe8413f398"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/WordPress/Requests/zipball/2e5b8434e0dd54b35bcf1e9a5b52ba2ad84cf773",
-                "reference": "2e5b8434e0dd54b35bcf1e9a5b52ba2ad84cf773",
+                "url": "https://api.github.com/repos/WordPress/Requests/zipball/6593fc37a5cb5b84e69d7d809f9b65fe8413f398",
+                "reference": "6593fc37a5cb5b84e69d7d809f9b65fe8413f398",
                 "shasum": ""
             },
             "require": {
@@ -3827,7 +3827,7 @@
                 "issues": "https://github.com/WordPress/Requests/issues",
                 "source": "https://github.com/WordPress/Requests"
             },
-            "time": "2026-04-30T00:41:23+00:00"
+            "time": "2026-07-22T01:35:57+00:00"
         },
         {
             "name": "symfony/clock",
@@ -6553,16 +6553,16 @@
         },
         {
             "name": "ytmusicapi/ytmusicapi",
-            "version": "v1.11.1",
+            "version": "dev-main",
             "source": {
                 "type": "git",
-                "url": "https://github.com/theyak/ytmusicapi-php.git",
-                "reference": "b68484c0bbbf76deb1f011a304dafc26b5ee1262"
+                "url": "https://github.com/MRHRTZ/ytmusicapi-php.git",
+                "reference": "230573649d64d00eca2772bbc39c7a816fddaac8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/theyak/ytmusicapi-php/zipball/b68484c0bbbf76deb1f011a304dafc26b5ee1262",
-                "reference": "b68484c0bbbf76deb1f011a304dafc26b5ee1262",
+                "url": "https://api.github.com/repos/MRHRTZ/ytmusicapi-php/zipball/230573649d64d00eca2772bbc39c7a816fddaac8",
+                "reference": "230573649d64d00eca2772bbc39c7a816fddaac8",
                 "shasum": ""
             },
             "require": {
@@ -6576,6 +6576,7 @@
                 "pestphp/pest-plugin": "^2.1",
                 "pestphp/pest-plugin-type-coverage": "^2.5"
             },
+            "default-branch": true,
             "bin": [
                 "./src/setup-ytmusicapi"
             ],
@@ -6585,7 +6586,6 @@
                     "Ytmusicapi\\": "/src"
                 }
             },
-            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],
@@ -6598,10 +6598,9 @@
                 "ytmusicapi"
             ],
             "support": {
-                "issues": "https://github.com/theyak/ytmusicapi-php/issues",
-                "source": "https://github.com/theyak/ytmusicapi-php/tree/v1.11.1"
+                "source": "https://github.com/MRHRTZ/ytmusicapi-php/tree/main"
             },
-            "time": "2025-09-02T18:49:47+00:00"
+            "time": "2026-08-06T06:50:11+00:00"
         }
     ],
     "packages-dev": [
@@ -8981,8 +8980,10 @@
         }
     ],
     "aliases": [],
-    "minimum-stability": "stable",
-    "stability-flags": {},
+    "minimum-stability": "dev",
+    "stability-flags": {
+        "ytmusicapi/ytmusicapi": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {

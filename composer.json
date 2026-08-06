@@ -5,12 +5,18 @@
     "description": "The skeleton application for the Laravel framework.",
     "keywords": ["laravel", "framework"],
     "license": "MIT",
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/MRHRTZ/ytmusicapi-php"
+        }
+    ],
     "require": {
         "php": "^8.2",
         "laravel/framework": "^12.0",
         "laravel/socialite": "^5.28",
         "laravel/tinker": "^2.10.1",
-        "ytmusicapi/ytmusicapi": "^1.11"
+        "ytmusicapi/ytmusicapi": "dev-main"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -83,6 +89,6 @@
             "php-http/discovery": true
         }
     },
-    "minimum-stability": "stable",
+    "minimum-stability": "dev",
     "prefer-stable": true
 }
