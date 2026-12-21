@@ -63,6 +63,7 @@ Route::middleware(['auth'])->group(function () {
         // Platform settings
         Route::get('/settings', [OwnerController::class, 'settings'])->name('settings');
         Route::post('/settings', [OwnerController::class, 'updateSettings'])->name('settings.update');
+        Route::post('/settings/check-proxy', [OwnerController::class, 'checkProxy'])->name('settings.check_proxy');
         
         // Stations CRUD
         Route::get('/stations', [OwnerController::class, 'stations'])->name('stations');

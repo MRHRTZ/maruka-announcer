@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\YtMusicUnavailableException;
 use App\Services\RecommendationService;
 use Illuminate\Http\Request;
 
@@ -24,7 +25,13 @@ class YTMusicController extends Controller
         ]);
 
         $query = $request->query('query');
-        $songs = $this->recommendationService->searchSongs($query);
+        try {
+            $songs = $this->recommendationService->searchSongs($query);
+        } catch (YtMusicUnavailableException $e) {
+            return response()->json([
+                'message' => 'YouTube Music is temporarily unavailable. Please try again in a moment.',
+            ], 502);
+        }
 
         return response()->json($songs);
     }

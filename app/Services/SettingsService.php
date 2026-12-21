@@ -132,7 +132,34 @@ class SettingsService
             'privacyPolicyId' => Setting::getValue('privacy_policy_id', $this->getDefaultPrivacyPolicyId()),
             'termsLastUpdated' => Setting::getValue('terms_last_updated', now()->format('Y-m-d')),
             'privacyLastUpdated' => Setting::getValue('privacy_last_updated', now()->format('Y-m-d')),
+            'ytmusicProxy' => $this->getYtmusicProxy() ?? '',
         ];
+    }
+
+    /**
+     * Optional HTTP proxy used for YouTube Music requests (stored encrypted: may hold credentials).
+     */
+    public function getYtmusicProxy(): ?string
+    {
+        $stored = Setting::getValue('ytmusic_proxy');
+        if ($stored === null || $stored === '') {
+            return null;
+        }
+
+        try {
+            return \Illuminate\Support\Facades\Crypt::decryptString($stored);
+        } catch (\Throwable $e) {
+            return null; // e.g. APP_KEY changed
+        }
+    }
+
+    public function setYtmusicProxy(?string $proxy): void
+    {
+        $proxy = $proxy !== null ? trim($proxy) : null;
+        Setting::setValue(
+            'ytmusic_proxy',
+            $proxy !== null && $proxy !== '' ? \Illuminate\Support\Facades\Crypt::encryptString($proxy) : null
+        );
     }
 
     /**
@@ -172,6 +199,11 @@ class SettingsService
             $value = $value !== null && $value !== '' ? (string) $value : null;
 
             Setting::setValue($field, $value);
+        }
+
+        // Only touch the proxy when the field was submitted.
+        if (array_key_exists('ytmusic_proxy', $settings)) {
+            $this->setYtmusicProxy($settings['ytmusic_proxy']);
         }
     }
 

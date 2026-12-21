@@ -1673,13 +1673,17 @@ window.searchSongs = function () {
             });
             list.innerHTML = html;
         })
-        .catch(() => {
+        .catch((err) => {
+            const msg = (err && err.response && err.response.data && err.response.data.message)
+                ? err.response.data.message
+                : 'Search API error. YouTube Music service might be unavailable.';
             list.innerHTML = `
                 <div class="h-full flex flex-col items-center justify-center text-center p-8 text-slate-500">
                     <i class="fa-solid fa-triangle-exclamation text-3xl mb-3 text-red-500"></i>
-                    <p class="text-xs font-semibold">Search API error. YouTube Music service might be unavailable.</p>
+                    <p class="text-xs font-semibold"></p>
                 </div>
             `;
+            list.querySelector('p').textContent = msg;
         });
 };
 

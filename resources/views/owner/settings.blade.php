@@ -187,6 +187,23 @@
             </div>
         </div>
 
+        <div class="glass p-6 rounded-3xl border border-slate-800 space-y-4">
+            <div>
+                <h2 class="text-sm font-extrabold text-slate-100">Proxy YouTube Music <span class="text-[10px] font-bold text-slate-500 uppercase ml-1">Opsional</span></h2>
+                <p class="text-[11px] text-slate-400 mt-1">Dipakai untuk pencarian & rekomendasi lagu. Isi jika IP server diblokir / terkena rate limit oleh YouTube. Kosongkan untuk koneksi langsung. Hanya HTTP proxy.</p>
+            </div>
+
+            <div class="flex flex-col md:flex-row gap-3">
+                <input type="text" id="ytmusic-proxy-input" name="ytmusic_proxy" value="{{ old('ytmusic_proxy', $ytmusicProxy ?? '') }}" autocomplete="off" placeholder="host:port  atau  user:pass@host:port  atau  http://user:pass@host:port" class="flex-1 bg-slate-950 border border-slate-850 focus:border-blue-500 rounded-xl py-2.5 px-3 text-xs outline-none text-slate-200 font-mono">
+                <button type="button" id="btn-check-proxy" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-gauge-high"></i> <span>Cek Proxy</span>
+                </button>
+            </div>
+            <p class="text-[10px] text-slate-500">Username/password yang mengandung karakter khusus (@ : /) harus di-URL-encode. Tersimpan terenkripsi. Tombol Cek memakai isi kolom di atas (belum perlu disimpan); kolom kosong = tes koneksi langsung.</p>
+
+            <div id="proxy-check-result" class="hidden p-3 rounded-xl border text-xs font-semibold"></div>
+        </div>
+
         <div class="flex justify-end">
             <button type="submit" class="px-6 py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-blue-500/20">
                 Simpan Setting Owner
@@ -194,4 +211,60 @@
         </div>
     </form>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const btn = document.getElementById('btn-check-proxy');
+    const input = document.getElementById('ytmusic-proxy-input');
+    const box = document.getElementById('proxy-check-result');
+    if (!btn || !input || !box) return;
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function show(ok, html) {
+        box.className = 'p-3 rounded-xl border text-xs font-semibold ' + (ok
+            ? 'bg-emerald-950/40 border-emerald-900/60 text-emerald-400'
+            : 'bg-rose-950/40 border-rose-900/60 text-rose-400');
+        box.innerHTML = html;
+    }
+
+    btn.addEventListener('click', async function () {
+        const label = btn.querySelector('span');
+        btn.disabled = true;
+        label.textContent = 'Mengecek...';
+        box.className = 'hidden';
+
+        try {
+            const res = await fetch(@json(route('owner.settings.check_proxy')), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('input[name=_token]').value,
+                },
+                body: JSON.stringify({ proxy: input.value }),
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                show(false, '<i class="fa-solid fa-circle-xmark mr-2"></i>' + esc(data.message || 'Permintaan cek gagal.'));
+                return;
+            }
+
+            const via = data.via === 'direct' ? 'Koneksi langsung (tanpa proxy)' : 'Via ' + esc(data.via);
+            let html = '<i class="fa-solid ' + (data.ok ? 'fa-circle-check' : 'fa-circle-xmark') + ' mr-2"></i>' + esc(data.message);
+            html += '<div class="mt-1 font-normal opacity-90">' + via;
+            if (data.status) html += ' &bull; HTTP ' + esc(data.status);
+            if (data.latency_ms !== null) html += ' &bull; Latency <b>' + esc(data.latency_ms) + ' ms</b>';
+            html += '</div>';
+            show(data.ok, html);
+        } catch (e) {
+            show(false, '<i class="fa-solid fa-circle-xmark mr-2"></i>Tidak dapat menghubungi server.');
+        } finally {
+            btn.disabled = false;
+            label.textContent = 'Cek Proxy';
+        }
+    });
+});
+</script>
 @endsection

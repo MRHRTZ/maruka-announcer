@@ -12,6 +12,7 @@ use App\Services\StationService;
 use App\Services\InvoiceService;
 use App\Services\AuditLogService;
 use App\Services\SettingsService;
+use App\Services\RecommendationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -112,12 +113,33 @@ class OwnerController extends Controller
             'privacy_policy_id' => 'required|string',
             'terms_last_updated' => 'required|date',
             'privacy_last_updated' => 'required|date',
+            'ytmusic_proxy' => [
+                'nullable', 'string', 'max:500',
+                function ($attribute, $value, $fail) {
+                    if (trim((string) $value) !== '' && RecommendationService::parseProxy($value) === null) {
+                        $fail('Format proxy tidak valid. Gunakan host:port, user:pass@host:port atau http://user:pass@host:port (HTTP proxy).');
+                    }
+                },
+            ],
         ]);
 
         $this->settingsService->setOwnerBillingSettings($validated);
         $this->auditLogService->log('Platform Settings Update', 'Memperbarui harga plan, rekening pembayaran, dan parameter billing owner.');
 
         return back()->with('success', 'Setting owner berhasil diperbarui.');
+    }
+
+    /**
+     * Test YouTube Music connectivity (optionally through a proxy) and report latency.
+     * Uses the submitted proxy, so it can be tested before saving. Empty = direct connection.
+     */
+    public function checkProxy(Request $request, RecommendationService $recommendationService)
+    {
+        $validated = $request->validate([
+            'proxy' => 'nullable|string|max:500',
+        ]);
+
+        return response()->json($recommendationService->checkConnection($validated['proxy'] ?? null));
     }
 
     /**
